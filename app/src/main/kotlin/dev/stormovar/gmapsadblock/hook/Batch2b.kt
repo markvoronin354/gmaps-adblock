@@ -11,6 +11,7 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.io.Serializable
 import java.lang.reflect.Modifier
 import app.mapsmorphe.extension.NavigationSpeed as XNavigationSpeed
+import app.mapsmorphe.extension.NavigationButtons as XNavigationButtons
 import app.mapsmorphe.extension.PowerSavingMode as XPowerSavingMode
 import app.mapsmorphe.extension.PowerSavingOptions as XPowerSavingOptions
 import app.mapsmorphe.extension.SearchBadges as XSearchBadges
@@ -281,5 +282,18 @@ object SortByDistance : HookFeature {
             h.before(m) { XSearchSort.filtersUpdating(it.args[0]) }
             h.after(m) { XSearchSort.filtersUpdated(it.thisObject) }
         }
+    }
+}
+
+/**
+ * The round buttons on the right of the navigation screen: hide the ones switched off, and add the power saving moon.
+ * The extension follows Maps' screens itself; it only needs the screen listener power saving mode registers.
+ */
+object NavigationButtons : HookFeature {
+    override val key = "navigation_buttons"
+    override fun resolve(r: R): T = mapOf("none" to "")
+    override fun install(h: H, t: T) {
+        XNavigationButtons.enable()
+        XPowerSavingMode.register(h.app)
     }
 }

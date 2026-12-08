@@ -388,3 +388,73 @@ object ReportButton : HookFeature {
         XMapReports.register(h.app)
     }
 }
+
+/**
+ * Experimental: the search bar and badges at the bottom of the map. The extension moves the views itself; the hooks
+ * leave the logo out, hide the Directions button, and have Maps' layout treat the moved views as taking no room at
+ * the top. Unlike the Morphe patch, the compass and Layers button stay where Maps puts them.
+ */
+object BottomSearchBar : HookFeature {
+    override val key = "morphe_search_bar_at_bottom"
+    private const val DIRECTIONS_ENTRY_KEY = 116191555L
+    private const val MAIN_LAYOUT = "com.google.android.apps.gmm.base.layout.MainLayout"
+
+    override fun resolve(r: R): T {
+        val t = mutableMapOf<String, String>()
+        r.bridge.findClass { matcher { usingStrings("WatermarkLogoState(isVisible=") } }.singleOrNull()?.let { t["logo"] = it.name }
+        r.bridge.findMethod { matcher { usingNumbers(DIRECTIONS_ENTRY_KEY); paramCount(1) } }.singleOrNull()?.let { entry ->
+            val code = r.code.instructions(entry.descriptor) ?: return@let
+            code.mapNotNull { i -> Bytecode.method(i)?.takeIf { i.opcode == Opcode.INVOKE_DIRECT && it.definingClass == dJ(entry.returnTypeName) && it.name == "<init>" } }
+                .distinct().singleOrNull()?.let { t["entry"] = entry.descriptor; t["entryInit"] = Bytecode.descriptor(it) }
+        }
+        val covered = r.bridge.findMethod {
+            matcher {
+                modifiers(Modifier.STATIC)
+                returnType("android.graphics.Rect")
+                paramTypes("android.view.View")
+                addInvoke("Landroid/view/View;->getTop()I")
+                addInvoke("Landroid/view/View;->getBottom()I")
+                addInvoke("Landroid/view/View;->getTranslationY()F")
+            }
+        }.singleOrNull()
+        covered?.let { t["covered"] = it.descriptor }
+        r.clsOrNull(MAIN_LAYOUT) ?: missing("MainLayout not found")
+        return t
+    }
+
+    override fun install(h: H, t: T) {
+        MorpheSettings.markPatched("SearchBarPosition")
+        app.mapsmorphe.extension.SearchBarPosition.register(h.app)
+        t["logo"]?.let { name ->
+            val z = java.lang.Boolean.TYPE
+            h.before(h.cls(name).getDeclaredConstructor(z, z)) { p ->
+                p.args[0] = app.mapsmorphe.extension.SearchBarPosition.logoVisible(p.args[0] as Boolean)
+            }
+        }
+        val inEntry = ThreadLocal<IntArray>()
+        fun entryDepth() = inEntry.get() ?: IntArray(1).also(inEntry::set)
+        t["entry"]?.let { d ->
+            val entry = h.method(d)
+            h.before(entry) { entryDepth()[0]++ }
+            h.after(entry) { entryDepth()[0]-- }
+            h.before(h.member(t.getValue("entryInit"))) { p ->
+                if (entryDepth()[0] > 0 && p.args.size >= 2 && p.args[1] != null) {
+                    p.args[1] = app.mapsmorphe.extension.SearchBarPosition.directionsShown(p.args[1])
+                }
+            }
+        }
+        // Inside MainLayout and the covered-area helper, getTop()/getBottom() go through the extension.
+        val inside = ThreadLocal<IntArray>()
+        fun depth() = inside.get() ?: IntArray(1).also(inside::set)
+        val scopes = h.cls(MAIN_LAYOUT).declaredMethods.filter { !Modifier.isAbstract(it.modifiers) }.toMutableList<java.lang.reflect.Method>()
+        t["covered"]?.let { scopes += h.method(it) }
+        for (m in scopes) {
+            h.before(m) { depth()[0]++ }
+            h.after(m) { depth()[0]-- }
+        }
+        val getTop = View::class.java.getDeclaredMethod("getTop")
+        val getBottom = View::class.java.getDeclaredMethod("getBottom")
+        h.after(getTop) { p -> if (depth()[0] > 0 && app.mapsmorphe.extension.SearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
+        h.after(getBottom) { p -> if (depth()[0] > 0 && app.mapsmorphe.extension.SearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
+    }
+}

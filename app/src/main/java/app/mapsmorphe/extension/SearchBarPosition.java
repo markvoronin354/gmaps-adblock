@@ -121,6 +121,11 @@ public final class SearchBarPosition {
     /**
      * Injection point: instead of {@link View#getTop()}.
      */
+    /** For the Xposed module, which hooks getTop()/getBottom() themselves. */
+    public static boolean isOutOfTheWay(View view) {
+        return outOfTheWay.containsKey(view);
+    }
+
     public static int top(View view) {
         return outOfTheWay.containsKey(view) ? 0 : view.getTop();
     }
@@ -293,7 +298,7 @@ public final class SearchBarPosition {
         }
     }
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context instanceof Application)) return;
         registered = true;
         ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {

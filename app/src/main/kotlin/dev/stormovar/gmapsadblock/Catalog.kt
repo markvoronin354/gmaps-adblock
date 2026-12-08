@@ -63,6 +63,9 @@ object Catalog {
         FeatureInfo("maps_logo", "Hide Google Maps logo",
             "Removes the \"Google Maps\" logo from the bottom left of the map.", CLUTTER),
 
+        FeatureInfo("morphe_search_bar_at_bottom", "Search bar at the bottom (experimental)",
+            "Moves the search bar and badges to the bottom of the map and hides the Directions button. " +
+                "The compass and Layers button stay where Maps puts them.", SEARCH, default = false),
         FeatureInfo("voice_button", "Hide voice search button",
             "Removes the microphone from the search bar.", SEARCH),
         FeatureInfo("lens_button", "Hide Lens button",
@@ -108,6 +111,15 @@ object Catalog {
             NAVIGATION),
         FeatureInfo("morphe_map_report_button", "Report button on the map",
             "Report a crash, police or a hazard without starting navigation, like in Waze.", NAVIGATION, default = false),
+        FeatureInfo("navigation_buttons", "Choose navigation buttons",
+            "Applies the switches below to the round buttons on the right of the navigation screen.", NAVIGATION, default = false),
+        FeatureInfo("morphe_power_saving_button", "Power saving button",
+            "A moon button that opens the power saving screen.", NAVIGATION, default = false),
+        FeatureInfo("morphe_show_compass_button", "Compass", "", NAVIGATION),
+        FeatureInfo("morphe_show_search_button", "Search along the route", "", NAVIGATION, default = false),
+        FeatureInfo("morphe_show_sound_button", "Sound", "", NAVIGATION),
+        FeatureInfo("morphe_show_route_preview_button", "Route preview", "", NAVIGATION, default = false),
+        FeatureInfo("morphe_show_report_button", "Add a report", "", NAVIGATION, default = false),
         FeatureInfo("morphe_sort_by_distance", "Sort search results by distance",
             "Nearest places first, unless you pick another order.", SEARCH, default = false),
 
@@ -140,7 +152,7 @@ object Catalog {
         val k = f.key
         return when {
             k in setOf("ask_maps", "order_buttons", "add_place_rows", "business_row") -> f.copy(category = PLACES)
-            k in setOf("voice_button", "lens_button", "search_box_clear") -> f.copy(category = SEARCH, group = "Search bar")
+            k in setOf("morphe_search_bar_at_bottom", "voice_button", "lens_button", "search_box_clear") -> f.copy(category = SEARCH, group = "Search bar")
             k == "morphe_sort_by_distance" -> f.copy(category = SEARCH, group = "Results")
             k == "search_badges" -> f.copy(category = SEARCH, group = "Badges under the search bar")
             k == "morphe_show_ask_maps_badge" || k.startsWith("morphe_show_badge:") ->
@@ -154,6 +166,10 @@ object Catalog {
             k.startsWith("morphe_power_saving_show") ->
                 f.copy(category = NAVIGATION, group = "Power saving screen", parent = "morphe_power_saving_mode")
             k in setOf("morphe_driving_mode_button", "driving_screen") -> f.copy(category = NAVIGATION, group = "Driving mode")
+            k == "navigation_buttons" -> f.copy(group = "Navigation buttons")
+            k == "morphe_power_saving_button" || k in setOf("morphe_show_compass_button", "morphe_show_search_button",
+                "morphe_show_sound_button", "morphe_show_route_preview_button", "morphe_show_report_button") ->
+                f.copy(group = "Navigation buttons", parent = "navigation_buttons")
             k == "morphe_map_report_button" -> f.copy(category = NAVIGATION, group = "Map buttons")
             else -> f
         }

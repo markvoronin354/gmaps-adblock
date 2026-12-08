@@ -40,7 +40,7 @@ import java.util.WeakHashMap;
  * buttons, read from Maps' resources so they match in any language. The compass is the map's own compass
  * ({@code base_compass_button}), laid over the column's empty top row.
  */
-final class NavigationButtons {
+public final class NavigationButtons {
     private static final String TAG = "MapsMorphe";
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     private static final String MOON_ROW_TAG = "morphe_power_saving_row";
@@ -66,8 +66,15 @@ final class NavigationButtons {
     private static Bitmap lastCircle;
     private static int lastMoonColor;
 
+    /** Set by the Xposed module when its navigation buttons switch is on. */
+    static volatile boolean enabled;
+
+    public static void enable() {
+        enabled = true;
+    }
+
     static void start(Activity activity) {
-        if (!MAPS_ACTIVITY.equals(activity.getClass().getName())) return;
+        if (!enabled || !MAPS_ACTIVITY.equals(activity.getClass().getName())) return;
         stop(current);
         current = activity;
         // Checking for navigation asks the system, so only now and then.
