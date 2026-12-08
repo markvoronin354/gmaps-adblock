@@ -149,7 +149,7 @@ object PowerSaving : HookFeature {
             val step = f(t.getValue("step"))
             val inside = ThreadLocal<IntArray>()
             fun depth() = inside.get() ?: IntArray(1).also(inside::set)
-            val state = h.method(t.getValue("state"))
+            val state = h.member(t.getValue("state"))
             h.before(state) { depth()[0]++ }
             h.after(state) { depth()[0]-- }
             h.after(h.method(t.getValue("progressSource"))) { p ->

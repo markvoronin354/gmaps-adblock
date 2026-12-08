@@ -113,10 +113,14 @@ object SearchBoxClear : HookFeature {
                 val (obj, selectorReg) = Bytecode.registers(made).let { it[0] to it[1] }
                 if (Bytecode.registers(insn).firstOrNull() != obj) continue
                 // The case number: the last constant loaded into the int register before the constructor.
-                val selector = (i - 2 downTo maxOf(0, i - 12)).firstNotNullOfOrNull { j ->
+                val selector = (i - 2 downTo 0).firstNotNullOfOrNull { j ->
                     val c = code[j]
                     if (c is WideLiteralInstruction && c is OneRegisterInstruction && c.registerA == selectorReg) c.wideLiteral else null
-                } ?: missing("the clear button binding's case number was not found")
+                }
+                if (selector == null) {
+                    val around = (maxOf(0, i - 8)..i).joinToString(" ") { j -> code[j].opcode.name + ((code[j] as? OneRegisterInstruction)?.registerA?.let { r -> "v$r" } ?: "") + Bytecode.registers(code[j]) }
+                    missing("the clear button binding's case number was not found (v$selectorReg): $around")
+                }
                 t["helper"] = Bytecode.descriptor(helper)
                 t["lambda"] = init.definingClass
                 t["case"] = selector.toString()
@@ -207,11 +211,26 @@ object KeepAccountSheet : HookFeature {
         val call = (at + 1 until minOf(code.size, at + 12)).firstNotNullOfOrNull { i ->
             Bytecode.method(code[i])?.takeIf { register in Bytecode.registers(code[i]) }
         } ?: missing("nothing takes $ROW")
+        // An interface call: hook its implementations.
+        fun jn(t: CharSequence): String = t.toString().let { d ->
+            when {
+                d.startsWith("L") -> d.substring(1, d.length - 1).replace('/', '.')
+                d.startsWith("[") -> d.replace('/', '.')
+                else -> mapOf("I" to "int", "Z" to "boolean", "J" to "long", "V" to "void", "F" to "float", "D" to "double", "B" to "byte", "C" to "char", "S" to "short").getValue(d)
+            }
+        }
+        val rowCalls = r.bridge.findMethod {
+            matcher {
+                name(call.name)
+                paramTypes(call.parameterTypes.map(::jn))
+                returnType(jn(call.returnType))
+            }
+        }.filter { !Modifier.isAbstract(it.modifiers) }.map { it.descriptor }.ifEmpty { listOf(Bytecode.descriptor(call)) }
 
         return mapOf(
             "shower" to shower.descriptor,
             "destroys" to joined(destroys),
-            "rowCall" to Bytecode.descriptor(call),
+            "rowCalls" to joined(rowCalls),
         )
     }
 
@@ -220,8 +239,10 @@ object KeepAccountSheet : HookFeature {
         XKeepAccountSheet.showMethodName = shower.name
         h.before(shower) { XKeepAccountSheet.menuShown(it.thisObject) }
         for (d in list(t, "destroys")) h.after(h.method(d)) { XKeepAccountSheet.fragmentDestroyed(it.thisObject) }
-        h.before(h.method(t.getValue("rowCall"))) { param ->
-            if (param.args.any { it == ROW }) XKeepAccountSheet.rowClicked()
+        for (d in list(t, "rowCalls")) {
+            val m = runCatching { h.method(d) }.getOrNull() ?: continue
+            if (Modifier.isAbstract(m.modifiers)) continue
+            h.before(m) { param -> if (param.args.any { it == ROW }) XKeepAccountSheet.rowClicked() }
         }
         MorpheSettings.markPatched("KeepAccountSheet")
     }

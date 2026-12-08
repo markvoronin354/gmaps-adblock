@@ -70,11 +70,77 @@ class R(val bridge: DexKitBridge, val cl: ClassLoader, val context: Context) {
 class H(val cl: ClassLoader, val context: Context, val app: Application) {
     fun cls(name: String): Class<*> = cl.loadClass(name)
 
-    fun method(descriptor: String): Method =
-        DexMethod(descriptor).getMethodInstance(cl).apply { isAccessible = true }
+    /** A method from its descriptor, by plain reflection (DexKit's own lookup needs its native library). */
+    fun method(descriptor: String): Method {
+        val (owner, name, params, ret) = parse(descriptor)
+        val c = type(owner)
+        val p = params.map(::type)
+        val r = type(ret)
+        var k: Class<*>? = c
+        while (k != null) {
+            k.declaredMethods.firstOrNull { it.name == name && it.returnType == r && it.parameterTypes.toList() == p }
+                ?.let { return it.apply { isAccessible = true } }
+            k = k.superclass
+        }
+        return DexMethod(descriptor).getMethodInstance(cl).apply { isAccessible = true }
+    }
 
-    fun field(descriptor: String): Field =
-        DexField(descriptor).getFieldInstance(cl).apply { isAccessible = true }
+    /** A method or constructor from its descriptor. */
+    fun member(descriptor: String): Member {
+        val (owner, name, params, _) = parse(descriptor)
+        if (name != "<init>") return method(descriptor)
+        return type(owner).getDeclaredConstructor(*params.map(::type).toTypedArray()).apply { isAccessible = true }
+    }
+
+    fun field(descriptor: String): Field {
+        val owner = descriptor.substringBefore("->")
+        val name = descriptor.substringAfter("->").substringBefore(":")
+        val t = type(descriptor.substringAfterLast(":"))
+        var k: Class<*>? = type(owner)
+        while (k != null) {
+            k.declaredFields.firstOrNull { it.name == name && it.type == t }?.let { return it.apply { isAccessible = true } }
+            k = k.superclass
+        }
+        return DexField(descriptor).getFieldInstance(cl).apply { isAccessible = true }
+    }
+
+    private data class Sig(val owner: String, val name: String, val params: List<String>, val ret: String)
+
+    private fun parse(d: String): Sig {
+        val owner = d.substringBefore("->")
+        val rest = d.substringAfter("->")
+        val name = rest.substringBefore("(")
+        val sig = rest.substringAfter("(")
+        val params = splitTypes(sig.substringBefore(")"))
+        return Sig(owner, name, params, sig.substringAfter(")"))
+    }
+
+    private fun splitTypes(s: String): List<String> {
+        val out = mutableListOf<String>()
+        var i = 0
+        while (i < s.length) {
+            val start = i
+            while (s[i] == '[') i++
+            if (s[i] == 'L') i = s.indexOf(';', i)
+            i++
+            out += s.substring(start, i)
+        }
+        return out
+    }
+
+    fun type(d: String): Class<*> = when (d) {
+        "V" -> Void.TYPE
+        "Z" -> java.lang.Boolean.TYPE
+        "B" -> java.lang.Byte.TYPE
+        "C" -> Character.TYPE
+        "S" -> java.lang.Short.TYPE
+        "I" -> Integer.TYPE
+        "J" -> java.lang.Long.TYPE
+        "F" -> java.lang.Float.TYPE
+        "D" -> java.lang.Double.TYPE
+        else -> if (d.startsWith("[")) Class.forName(d.replace('/', '.'), false, cl)
+        else Class.forName(d.substring(1, d.length - 1).replace('/', '.'), false, cl)
+    }
 
     fun before(m: Member, block: (XC_MethodHook.MethodHookParam) -> Unit) {
         XposedBridge.hookMethod(m, object : XC_MethodHook() {
