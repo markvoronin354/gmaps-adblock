@@ -40,6 +40,9 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -177,7 +180,7 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
     val context = LocalContext.current
     val values = remember {
         mutableStateMapOf<String, Boolean>().apply {
-            Catalog.features.forEach { put(it.key, prefs.getBoolean(it.key, it.default)) }
+            Catalog.features.filter { it.input == null }.forEach { put(it.key, prefs.getBoolean(it.key, it.default)) }
         }
     }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
@@ -243,7 +246,7 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(groups.keys.toList()) { group ->
-                    Section(group, groups.getValue(group), values) { key, on ->
+                    Section(group, groups.getValue(group), values, prefs) { key, on ->
                         values[key] = on
                         prefs.edit().putBoolean(key, on).apply()
                     }
@@ -303,6 +306,7 @@ private fun Section(
     title: String,
     features: List<FeatureInfo>,
     values: Map<String, Boolean>,
+    prefs: SharedPreferences,
     onChange: (String, Boolean) -> Unit,
 ) {
     Column {
@@ -330,7 +334,32 @@ private fun Section(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Switch(checked = values[f.key] == true, enabled = enabled, onCheckedChange = { onChange(f.key, it) })
+                    if (f.input == null) {
+                        Switch(checked = values[f.key] == true, enabled = enabled, onCheckedChange = { onChange(f.key, it) })
+                    } else {
+                        val number = f.input == "number"
+                        var text by remember(f.key) {
+                            mutableStateOf(
+                                if (number) prefs.all[f.key]?.toString().orEmpty() else prefs.getString(f.key, "").orEmpty()
+                            )
+                        }
+                        OutlinedTextField(
+                            value = text,
+                            enabled = enabled,
+                            singleLine = true,
+                            modifier = Modifier.width(150.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Uri),
+                            onValueChange = { v ->
+                                text = v
+                                val e = prefs.edit()
+                                if (number) {
+                                    val n = v.trim().toIntOrNull()
+                                    if (n == null) e.remove(f.key) else e.putInt(f.key, n)
+                                } else e.putString(f.key, v.trim())
+                                e.apply()
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -14,6 +14,8 @@ data class FeatureInfo(
     val group: String = "",
     /** The switch this one only matters under: shown dimmed while that one is off. */
     val parent: String? = null,
+    /** "text" or "number" for a field instead of a switch. */
+    val input: String? = null,
 )
 
 object Catalog {
@@ -145,6 +147,12 @@ object Catalog {
         FeatureInfo("morphe_show_search_bar_icon", "Search bar icon",
             "Shows an icon at the start of the search bar.", SEARCH, default = false),
         FeatureInfo("morphe_round_search_bar_icon", "Round icon", "", SEARCH, default = false),
+        FeatureInfo("morphe_proxy_on", "Send Maps through a proxy",
+            "Maps' own traffic, map data included, goes through this HTTP proxy, for example Orbot's 127.0.0.1:8118 " +
+                "for Tor. Map data never falls back to a direct connection: if the proxy stops, Maps stops loading.",
+            PRIVACY, default = false),
+        FeatureInfo("morphe_proxy_host", "Proxy host", "For example 127.0.0.1", PRIVACY, input = "text"),
+        FeatureInfo("morphe_proxy_port", "Proxy port", "For example 8118", PRIVACY, input = "number"),
         FeatureInfo("morphe_sort_by_distance", "Sort search results by distance",
             "Nearest places first, unless you pick another order.", SEARCH, default = false),
 
@@ -171,6 +179,7 @@ object Catalog {
 
     const val PLACES = "Place sheets"
     const val APPEARANCE = "Appearance"
+    const val PRIVACY = "Privacy and location"
 
     /** Which page, heading and parent switch each feature goes under. */
     private fun arrange(f: FeatureInfo): FeatureInfo {
@@ -206,6 +215,8 @@ object Catalog {
                 f.copy(group = "Suggestions", parent = "search_suggestions")
             k == "morphe_show_search_bar_icon" -> f.copy(group = "Search bar")
             k == "morphe_round_search_bar_icon" -> f.copy(group = "Search bar", parent = "morphe_show_search_bar_icon")
+            k == "morphe_proxy_host" || k == "morphe_proxy_port" -> f.copy(group = "Proxy", parent = "morphe_proxy_on")
+            k == "morphe_proxy_on" -> f.copy(group = "Proxy")
             k == "morphe_map_report_button" -> f.copy(category = NAVIGATION, group = "Map buttons")
             else -> f
         }
@@ -214,6 +225,6 @@ object Catalog {
     val features: List<FeatureInfo> = raw.map(::arrange)
 
     /** The pages of the settings app, in order. */
-    val categories = listOf(ADS, PLACES, SEARCH, CLUTTER, APPEARANCE, NAVIGATION, TABS, PROFILE)
+    val categories = listOf(ADS, PLACES, SEARCH, CLUTTER, APPEARANCE, NAVIGATION, TABS, PROFILE, PRIVACY)
         .filter { c -> features.any { it.category == c } }
 }

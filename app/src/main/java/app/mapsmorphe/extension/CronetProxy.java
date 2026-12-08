@@ -32,7 +32,11 @@ public final class CronetProxy {
 
     /** Injection point: the start of {@code CronetEngine.Builder.buildExperimental()}. */
     public static void onBuild(Object builder) {
-        String value = ProxySettings.effective();
+        onBuild(builder, ProxySettings.effective());
+    }
+
+    /** For the Xposed module, which loads this class next to Maps' Cronet and hands it the proxy. */
+    public static void onBuild(Object builder, String value) {
         int colon = value.lastIndexOf(':');
         if (colon <= 0) return;
         String host = value.substring(0, colon).trim();

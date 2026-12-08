@@ -100,7 +100,7 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
     /** Every switch, with the catalog's defaults for those never changed in the settings app. */
     fun all(): Map<String, Any?> {
         val map = LinkedHashMap<String, Any?>()
-        for (f in Catalog.features) map[f.key] = f.default
+        for (f in Catalog.features) if (f.input == null) map[f.key] = f.default
         prefs?.all?.let { map.putAll(it) }
         // Morphe features this module doesn't port yet: off, so the ported code doesn't count on them. The floating
         // search bar is what lays the search box over the suggestions; without it a box moved down is covered.

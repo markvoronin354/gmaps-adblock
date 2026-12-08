@@ -47,6 +47,8 @@ public final class ProxySettings {
     }
 
     static String host() {
+        Object fromModule = MorpheSettings.module.get(KEY_HOST);
+        if (fromModule instanceof String) return ((String) fromModule).trim();
         try {
             SharedPreferences preferences = MorpheSettings.preferences(null);
             return preferences == null ? "" : preferences.getString(KEY_HOST, "").trim();
@@ -93,7 +95,7 @@ public final class ProxySettings {
      * Called as the app starts. host:port becomes the four JVM proxy properties, which Maps' plain Java HTTP calls
      * follow, and the value {@link CronetProxy} gives every Cronet engine; empty clears them.
      */
-    static void apply(Context appContext) {
+    public static void apply(Context appContext) {
         if (!patched()) return;
         String value = "";
         try {
