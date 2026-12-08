@@ -113,8 +113,8 @@ public final class MapLinks extends Activity {
         Intent intent = new Intent(Intent.ACTION_VIEW, uri)
                 .addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .setPackage(getPackageName());
-        ComponentName maps = new ComponentName(getPackageName(), MAPS_ACTIVITY);
+                .setPackage(STOCK_MAPS);
+        ComponentName maps = new ComponentName(STOCK_MAPS, MAPS_ACTIVITY);
         if (intent.setComponent(maps).resolveActivity(getPackageManager()) == null) intent.setComponent(null);
         return intent;
     }

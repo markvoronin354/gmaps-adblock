@@ -250,6 +250,7 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
                     Section(group, groups.getValue(group), values, prefs) { key, on ->
                         values[key] = on
                         prefs.edit().putBoolean(key, on).apply()
+                        if (key == Catalog.APPLE_LINKS) appleLinks(context, on)
                     }
                 }
             }
@@ -375,5 +376,25 @@ private fun Section(
                 }
             }
         }
+    }
+}
+
+/**
+ * Apple Maps links are taken by this app's link activity, which hands them to Maps converted: Maps' own manifest
+ * can't be changed from a module. Android only sends a link to an app once it is allowed on its Open by default page.
+ */
+fun appleLinks(context: Context, on: Boolean) {
+    val component = android.content.ComponentName(context, "app.mapsmorphe.extension.MapLinks")
+    context.packageManager.setComponentEnabledSetting(
+        component,
+        if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+        PackageManager.DONT_KILL_APP,
+    )
+    if (on) runCatching {
+        context.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS)
+                .setData(android.net.Uri.parse("package:" + context.packageName))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 }

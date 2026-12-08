@@ -74,6 +74,7 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
                     skipped += feature.key
                 }
             }
+            if (!settings.enabled(DrivingShortcut.key)) DrivingShortcut.remove(app)
             Log.i("filters active: $active")
             if (skipped.isNotEmpty()) Log.i("not active on this Maps version: $skipped")
         } catch (t: Throwable) {

@@ -187,6 +187,14 @@ object Catalog {
         FeatureInfo("morphe_start_waze_with_maps", "Start Waze with Maps",
             "Runs Waze in the background while Maps is open.", WAZE, default = false),
     ) + wazeKinds() + listOf(
+        FeatureInfo("remove_telemetry", "Remove telemetry",
+            "Stops ad impression and click pings and turns Firebase Analytics off.", PRIVACY),
+        FeatureInfo("driving_shortcut", "Driving mode shortcut",
+            "Adds Driving to Maps' icon menu (touch and hold the icon): navigation without a destination.",
+            NAVIGATION, default = false),
+        FeatureInfo(APPLE_LINKS, "Open Apple Maps links",
+            "Opens maps.apple.com links in Maps. Turning it on opens Android's Open by default page for this app: " +
+                "add the links there.", PRIVACY, default = false),
         FeatureInfo("morphe_sort_by_distance", "Sort search results by distance",
             "Nearest places first, unless you pick another order.", SEARCH, default = false),
 
@@ -220,6 +228,7 @@ object Catalog {
     const val APPEARANCE = "Appearance"
     const val PRIVACY = "Privacy and location"
     const val WAZE = "Waze and cameras"
+    const val APPLE_LINKS = "apple_maps_links"
 
     /** Which page, heading and parent switch each feature goes under. */
     private fun arrange(f: FeatureInfo): FeatureInfo {
@@ -257,6 +266,9 @@ object Catalog {
             k == "morphe_round_search_bar_icon" -> f.copy(group = "Search bar", parent = "morphe_show_search_bar_icon")
             k == "morphe_proxy_host" || k == "morphe_proxy_port" -> f.copy(group = "Proxy", parent = "morphe_proxy_on")
             k == "morphe_proxy_on" -> f.copy(group = "Proxy")
+            k == "remove_telemetry" -> f.copy(group = "Telemetry")
+            k == APPLE_LINKS -> f.copy(group = "Links")
+            k == "driving_shortcut" -> f.copy(group = "Driving mode")
             k == "speeding_chime" -> f.copy(group = "Speeding chime")
             k == "morphe_speeding_chime" -> f.copy(group = "Speeding chime", parent = "speeding_chime")
             k == "external_data" -> f.copy(group = "Alerts")
