@@ -67,15 +67,23 @@ object ParamGroups {
         @Suppress("UNCHECKED_CAST")
         val enumClass = h.cls(t.getValue("enum")) as Class<out Enum<*>>
         val group = enumClass.enumConstants!!.first { it.name == t.getValue("group") }
+        var hooked = 0
         for (d in list(t, "lookups")) {
-            val m = h.method(d)
-            val valueType = m.returnType
-            val default = valueType.declaredFields
-                .single { Modifier.isStatic(it.modifiers) && it.type == valueType }
-                .apply { isAccessible = true }
-                .get(null)
-            h.before(m) { if (it.args[0] === group) it.result = default }
+            try {
+                val m = h.method(d)
+                val valueType = m.returnType
+                // The message's default instance: its static field of its own type (the first one set, if R8 left several).
+                val default = valueType.declaredFields
+                    .filter { Modifier.isStatic(it.modifiers) && it.type == valueType }
+                    .firstNotNullOfOrNull { f -> f.isAccessible = true; f.get(null) }
+                    ?: error("no default instance in ${valueType.name}")
+                h.before(m) { if (it.args[0] === group) it.result = default }
+                hooked++
+            } catch (e: Throwable) {
+                Log.e("parameter lookup $d could not be hooked", e)
+            }
         }
+        if (hooked == 0) error("no parameter lookup could be hooked")
     }
 }
 
@@ -223,25 +231,29 @@ object PlaceSheetAd : HookFeature {
                 }
             }.filter { "java.lang.String" in it.paramTypeNames }
         }
-        val getters = mutableListOf<String>()
+        // In each caller, the advertiser is the String argument of the header call, the result of a
+        // no-argument String getter called just before (as the Morphe patch finds it).
+        val getters = LinkedHashSet<String>()
         for (header in headers) {
+            val textIndex = header.paramTypeNames.indexOf("java.lang.String")
             for (caller in header.callers) {
-                val invokes = caller.invokes
-                val at = invokes.indexOfFirst { it.descriptor == header.descriptor }
-                if (at <= 0) continue
-                val getter = invokes.subList(0, at).lastOrNull {
-                    it.isMethod && it.paramCount == 0 && it.returnTypeName == "java.lang.String" &&
-                        !isPlatformOrPrimitive(it.className) && it.name != "name" && it.name != "toString" &&
-                        !Modifier.isStatic(it.modifiers) &&
-                        r.clsOrNull(it.className)?.let { c -> !c.isInterface && !c.isEnum } == true
-                } ?: continue
-                getters += getter.descriptor
+                val insns = r.code.instructions(caller.descriptor) ?: continue
+                insns.forEachIndexed { i, insn ->
+                    val called = Bytecode.method(insn) ?: return@forEachIndexed
+                    if (Bytecode.descriptor(called) != header.descriptor) return@forEachIndexed
+                    val register = Bytecode.registers(insn).getOrNull(textIndex) ?: return@forEachIndexed
+                    for (j in i - 1 downTo maxOf(1, i - 12)) {
+                        if (!Bytecode.isMoveResultObject(insns[j], register)) continue
+                        val getter = Bytecode.method(insns[j - 1])
+                        if (getter != null && Bytecode.isInvokeVirtual(insns[j - 1]) && getter.parameterTypes.isEmpty() &&
+                            getter.returnType == "Ljava/lang/String;"
+                        ) getters += Bytecode.descriptor(getter)
+                        break
+                    }
+                }
             }
         }
-        // The place's getter is read by both the place sheet and its overview's copy of the header.
-        val counts = getters.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-        val getter = counts.firstOrNull()?.takeIf { it.value >= 2 && (counts.size == 1 || counts[1].value < it.value) }?.key
-            ?: missing("expected one advertiser getter, found $counts")
+        val getter = getters.singleOrNull() ?: missing("expected one advertiser getter, found $getters")
         return mapOf("getter" to getter)
     }
 

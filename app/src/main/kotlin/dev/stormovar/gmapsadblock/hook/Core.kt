@@ -34,6 +34,9 @@ fun missing(message: String): Nothing = throw Missing(message)
 
 /** What a feature has to find its targets: DexKit over Maps' code, Maps' class loader and resources. */
 class R(val bridge: DexKitBridge, val cl: ClassLoader, val context: Context) {
+    /** Maps' bytecode, for the patterns DexKit can't express (which register flows where). */
+    val code by lazy { Bytecode(context.applicationInfo.sourceDir) }
+
     fun cls(name: String): Class<*> = cl.loadClass(name)
     fun clsOrNull(name: String): Class<*>? = runCatching { cl.loadClass(name) }.getOrNull()
 

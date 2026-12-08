@@ -106,8 +106,16 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
 object Log {
     private const val TAG = "GMapsAdblock: "
     fun i(msg: String) = XposedBridge.log(TAG + msg)
+    /** Errors carry their exception and stack on lines of their own, each with the prefix, so a grep keeps them. */
     fun e(msg: String, t: Throwable? = null) {
-        XposedBridge.log(TAG + "ERROR " + msg)
-        if (t != null) XposedBridge.log(t)
+        XposedBridge.log(TAG + "ERROR " + msg + (if (t != null) ": $t" else ""))
+        var cause = t
+        var depth = 0
+        while (cause != null && depth < 3) {
+            if (depth > 0) XposedBridge.log("$TAG   caused by: $cause")
+            cause.stackTrace.take(12).forEach { XposedBridge.log("$TAG     at $it") }
+            cause = cause.cause
+            depth++
+        }
     }
 }
