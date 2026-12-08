@@ -22,6 +22,8 @@ object Catalog {
     const val DISPLAY = "Display"
     const val PROFILE = "Profile popup"
     const val TABS = "Bottom navigation bar"
+    const val NAVIGATION = "Navigation"
+    const val BADGES = "Search badges"
 
     val features = listOf(
         FeatureInfo("promoted_pins", "Hide promoted pins",
@@ -79,7 +81,31 @@ object Catalog {
         FeatureInfo("morphe_show_contribute_tab", "Contribute tab", "", TABS),
         FeatureInfo("morphe_show_search_tab", "Search tab", "An extra tab that opens the search box.", TABS, default = false),
         FeatureInfo("morphe_show_tab_labels", "Tab labels", "Off: larger icons without names.", TABS),
+
+        FeatureInfo("morphe_power_saving_mode", "Power saving mode",
+            "Turning the screen off and on during navigation shows Maps' black power saving screen, as on Pixels.",
+            NAVIGATION, default = false),
+        FeatureInfo("morphe_power_saving_show_speed", "Show your speed on the power saving screen", "", NAVIGATION, default = false),
+        FeatureInfo("morphe_power_saving_show_limit", "Show the speed limit on the power saving screen", "", NAVIGATION, default = false),
+        FeatureInfo("morphe_sort_by_distance", "Sort search results by distance",
+            "Nearest places first, unless you pick another order.", SEARCH, default = false),
+
+        FeatureInfo("search_badges", "Customize search badges",
+            "Leaves out the badges under the search box that are switched off below.", BADGES),
+        FeatureInfo("morphe_show_ask_maps_badge", "Ask Maps", "", BADGES, default = false),
+    ) + badges()
+
+    private val hiddenBadges = setOf(
+        "More", "Restaurants", "Bars", "Coffee", "Brunch", "Dessert", "Delivery", "Gyms", "Art", "Nightlife",
+        "Live music", "Movies", "Museums", "Beauty supplies", "Electronics", "Car dealers", "Home & garden", "Apparel",
+        "Sporting goods", "Convenience stores", "Beauty salons", "Car rental", "Car repair", "Dry cleaning",
+        "Charging stations", "Mail & shipping", "Pharmacies",
     )
+
+    private fun badges() = (listOf(
+        "Home", "Work", "Gas", "Groceries", "Hotels", "Parks", "Things to do", "Shopping", "Hospitals & clinics",
+        "ATMs", "Takeout", "Transit",
+    ) + hiddenBadges).map { FeatureInfo("morphe_show_badge:$it", it, "", BADGES, default = it !in hiddenBadges) }
 
     private fun profileParts() = listOf(
         "email" to "Email address", "avatar" to "Profile picture", "greeting" to "Greeting",

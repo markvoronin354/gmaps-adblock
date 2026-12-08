@@ -14,6 +14,7 @@ object Features {
         VoiceButton, LensButton,
         FollowPhoneTheme, HighRefreshRate,
         ThemeSync, SearchBoxClear, KeepAccountSheet, ProfileMenu, NavigationBar,
+        PowerSaving, SearchBadges, SortByDistance,
     )
 }
 

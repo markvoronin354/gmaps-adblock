@@ -324,6 +324,9 @@ public final class PowerSavingOptions {
     /**
      * Injection point: the map renderer's frame limiter gets its target rate, 0 meaning Maps' default of 30.
      */
+    /** Set by the Xposed module: the controller's target setter, which stands in for morpheTarget(). */
+    public static volatile java.lang.reflect.Method targetMethod;
+
     public static long map(long fps) {
         return cap(fps);
     }
@@ -354,7 +357,7 @@ public final class PowerSavingOptions {
             Object target = controller.get();
             if (target != null) {
                 try {
-                    target.getClass().getMethod("morpheTarget", int.class).invoke(target, asked);
+                    (targetMethod != null ? targetMethod : target.getClass().getMethod("morpheTarget", int.class)).invoke(target, asked);
                 } catch (Throwable t) {
                     Log.e(TAG, "Power saving options: could not apply the frame rate again", t);
                 }

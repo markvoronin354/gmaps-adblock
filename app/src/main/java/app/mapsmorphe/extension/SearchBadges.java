@@ -40,6 +40,9 @@ public final class SearchBadges {
         return (dot < 0 ? label : label.substring(0, dot)).replace('\u00a0', ' ').trim();
     }
 
+    /** Set by the Xposed module: filter only, without the Edit badge and saved places (Maps lacks their screens). */
+    public static volatile boolean filterOnly;
+
     /** The view models of the rows of badges, to redraw them after editing. */
     private static final Map<Object, Boolean> rows = new WeakHashMap<>();
 
@@ -112,7 +115,7 @@ public final class SearchBadges {
                 if (name.equals("Home") || name.equals("Work")) placesAt = shown.size();
             }
             MorpheSettings.rememberBadges(names);
-            if (!badges.isEmpty()) {
+            if (!badges.isEmpty() && !filterOnly) {
                 // Whatever a stand-in doesn't change is taken from Maps' last badge.
                 Object template = badges.get(badges.size() - 1);
                 shown.addAll(placesAt, placeBadges(context, template));
