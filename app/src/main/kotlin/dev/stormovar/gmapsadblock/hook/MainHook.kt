@@ -105,11 +105,16 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
         // Morphe features this module doesn't port yet: off, so the ported code doesn't count on them. The floating
         // search bar is what lays the search box over the suggestions; without it a box moved down is covered.
         for (key in NOT_PORTED) map.putIfAbsent(key, false)
+        // A switch under a main switch that is off counts as off, as it shows dimmed in the app.
+        for (f in Catalog.features) {
+            val parent = f.parent ?: continue
+            if (map[parent] == false) map[f.key] = false
+        }
         return map
     }
 
     companion object {
-        private val NOT_PORTED = listOf("morphe_floating_search_bar")
+        private val NOT_PORTED = listOf<String>()
 
         fun load(): Settings {
             val prefs = try {

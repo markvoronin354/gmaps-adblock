@@ -39,7 +39,7 @@ import android.widget.ImageView;
  * <p>
  * The page rises and fades in when it opens. When it closes, a picture of it fades away over the next screen.
  */
-final class FloatingSearchBar {
+public final class FloatingSearchBar {
     private static final String TAG = "MapsMorphe";
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     private static final int ELEVATION_DP = 6;
@@ -94,7 +94,7 @@ final class FloatingSearchBar {
     private FloatingSearchBar() {
     }
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context instanceof Application)) return;
         registered = true;
         ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {

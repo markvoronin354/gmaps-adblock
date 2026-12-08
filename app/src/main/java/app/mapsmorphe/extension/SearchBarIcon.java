@@ -124,7 +124,7 @@ public final class SearchBarIcon {
 
     // region Showing it
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context instanceof Application)) return;
         registered = true;
         ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {

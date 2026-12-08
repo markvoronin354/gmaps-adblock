@@ -21,7 +21,7 @@ import java.util.WeakHashMap;
  * <p>
  * All are rows of the page's lists, found by what they hold, or by Maps' own translated text.
  */
-final class SearchShortcuts {
+public final class SearchShortcuts {
     private static final String TAG = "MapsMorphe";
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
 
@@ -39,7 +39,7 @@ final class SearchShortcuts {
     private SearchShortcuts() {
     }
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context instanceof Application)) return;
         registered = true;
         ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {

@@ -40,7 +40,7 @@ public final class CameraCutout {
      */
     public static boolean patched() { return MorpheSettings.patched("CameraCutout"); }
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         // Insets can't be rewritten before Android 11.
         if (registered || Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !(context instanceof Application)
                 || !patched()) return;

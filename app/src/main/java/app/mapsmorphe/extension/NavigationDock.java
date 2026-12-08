@@ -29,7 +29,7 @@ import java.util.WeakHashMap;
  * up are one floating card. The clip follows the sheet's position every frame. The "New" badges of the shelf are
  * hidden.
  */
-final class NavigationDock {
+public final class NavigationDock {
     private static final String TAG = "MapsMorphe";
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     /** The turn card's margin from the screen's edges is 8 dp (15 px at 1.875). */

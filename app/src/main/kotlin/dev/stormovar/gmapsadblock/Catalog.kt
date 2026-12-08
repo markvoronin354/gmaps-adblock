@@ -120,6 +120,31 @@ object Catalog {
         FeatureInfo("morphe_show_sound_button", "Sound", "", NAVIGATION),
         FeatureInfo("morphe_show_route_preview_button", "Route preview", "", NAVIGATION, default = false),
         FeatureInfo("morphe_show_report_button", "Add a report", "", NAVIGATION, default = false),
+        FeatureInfo("morphe_theme_floating", "Floating theme",
+            "Maps' bars, sheets and menus float as rounded cards over the map. Turn on the parts below.", APPEARANCE, default = false),
+        FeatureInfo("morphe_floating_search_bar", "Floating search bar",
+            "On the search page the search box floats above the keyboard, over the suggestions.", APPEARANCE),
+        FeatureInfo("morphe_floating_navigation_dock", "Floating navigation dock", "Navigation's bottom sheet as a floating card.", APPEARANCE),
+        FeatureInfo("morphe_floating_sheets", "Floating sheets", "", APPEARANCE),
+        FeatureInfo("morphe_floating_directions_preview", "Floating directions preview", "", APPEARANCE),
+        FeatureInfo("morphe_floating_layers_menu", "Floating Layers menu", "", APPEARANCE),
+        FeatureInfo("morphe_floating_tab_bar", "Floating tab bar",
+            "Needs Customize navigation bar on, with the bar shown.", APPEARANCE),
+        FeatureInfo("morphe_dock_above_home_bar", "Rest on the home bar",
+            "The bottom card sits right on the gesture bar instead of a gap above it.", APPEARANCE),
+        FeatureInfo("morphe_fill_camera_cutout", "Fill the camera cutout",
+            "In landscape, Maps fills the strip beside the front camera, as it does in portrait.", APPEARANCE, default = false),
+        FeatureInfo("morphe_restyle_maps_settings", "Restyle Maps' settings",
+            "Maps' own settings pages in the Expressive style.", APPEARANCE, default = false),
+        FeatureInfo("morphe_expressive_settings_pages", "Expressive settings pages", "", APPEARANCE),
+        FeatureInfo("morphe_expressive_layers_menu", "Expressive Layers menu", "", APPEARANCE),
+        FeatureInfo("search_suggestions", "Tidy search suggestions",
+            "Applies the switches below to the suggestions page.", SEARCH, default = false),
+        FeatureInfo("morphe_hide_search_shortcuts", "Hide search shortcuts", "", SEARCH),
+        FeatureInfo("morphe_hide_suggestion_arrows", "Hide the ↖ arrows", "", SEARCH),
+        FeatureInfo("morphe_show_search_bar_icon", "Search bar icon",
+            "Shows an icon at the start of the search bar.", SEARCH, default = false),
+        FeatureInfo("morphe_round_search_bar_icon", "Round icon", "", SEARCH, default = false),
         FeatureInfo("morphe_sort_by_distance", "Sort search results by distance",
             "Nearest places first, unless you pick another order.", SEARCH, default = false),
 
@@ -170,6 +195,17 @@ object Catalog {
             k == "morphe_power_saving_button" || k in setOf("morphe_show_compass_button", "morphe_show_search_button",
                 "morphe_show_sound_button", "morphe_show_route_preview_button", "morphe_show_report_button") ->
                 f.copy(group = "Navigation buttons", parent = "navigation_buttons")
+            k == "morphe_theme_floating" -> f.copy(group = "Floating theme")
+            k.startsWith("morphe_floating_") && k != "morphe_floating_search_bar" || k == "morphe_dock_above_home_bar" ->
+                f.copy(group = "Floating theme", parent = "morphe_theme_floating")
+            k == "morphe_floating_search_bar" -> f.copy(group = "Floating theme", parent = "morphe_theme_floating")
+            k == "morphe_restyle_maps_settings" || k == "morphe_fill_camera_cutout" -> f.copy(group = "More")
+            k.startsWith("morphe_expressive_") -> f.copy(group = "More", parent = "morphe_restyle_maps_settings")
+            k == "search_suggestions" -> f.copy(group = "Suggestions")
+            k == "morphe_hide_search_shortcuts" || k == "morphe_hide_suggestion_arrows" ->
+                f.copy(group = "Suggestions", parent = "search_suggestions")
+            k == "morphe_show_search_bar_icon" -> f.copy(group = "Search bar")
+            k == "morphe_round_search_bar_icon" -> f.copy(group = "Search bar", parent = "morphe_show_search_bar_icon")
             k == "morphe_map_report_button" -> f.copy(category = NAVIGATION, group = "Map buttons")
             else -> f
         }

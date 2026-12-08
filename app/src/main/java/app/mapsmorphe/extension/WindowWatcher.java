@@ -21,7 +21,7 @@ import java.util.WeakHashMap;
  * before gets a layout listener, and is handed to {@link LayersMenu} once right away, before its first frame is drawn.
  * Only the Expressive theme's Layers menu, the Floating theme's Layers menu and the OLED map make this do anything.
  */
-final class WindowWatcher {
+public final class WindowWatcher {
     private static final String TAG = "MapsMorphe";
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
 
@@ -50,7 +50,7 @@ final class WindowWatcher {
         }
     };
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context instanceof Application)) return;
         registered = true;
         ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
