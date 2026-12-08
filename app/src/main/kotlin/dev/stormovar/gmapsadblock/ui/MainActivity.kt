@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -336,6 +337,17 @@ private fun Section(
                     Spacer(Modifier.width(12.dp))
                     if (f.input == null) {
                         Switch(checked = values[f.key] == true, enabled = enabled, onCheckedChange = { onChange(f.key, it) })
+                    } else if (f.input.startsWith("choice:")) {
+                        val options = f.input.removePrefix("choice:").split("|")
+                        var index by remember(f.key) { mutableStateOf(prefs.all[f.key] as? Int ?: 1) }
+                        androidx.compose.material3.TextButton(
+                            enabled = enabled,
+                            modifier = Modifier.widthIn(max = 170.dp),
+                            onClick = {
+                                index = (index + 1) % options.size
+                                prefs.edit().putInt(f.key, index).apply()
+                            },
+                        ) { Text(options.getOrElse(index) { options[0] }) }
                     } else {
                         val number = f.input == "number"
                         var text by remember(f.key) {

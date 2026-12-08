@@ -38,6 +38,9 @@ object Catalog {
         "Charging stations", "Mail & shipping", "Pharmacies",
     )
 
+    val WAZE_KINDS = listOf("Police", "Crashes", "Hazards", "Traffic jams", "Road closures and construction",
+        "Speed cameras", "Everything else")
+
     private val raw = listOf(
         FeatureInfo("promoted_pins", "Hide promoted pins",
             "Removes the square ad pins from the map, and the \"Square pins are ads\" tip.", ADS),
@@ -153,6 +156,33 @@ object Catalog {
             PRIVACY, default = false),
         FeatureInfo("morphe_proxy_host", "Proxy host", "For example 127.0.0.1", PRIVACY, input = "text"),
         FeatureInfo("morphe_proxy_port", "Proxy port", "For example 8118", PRIVACY, input = "number"),
+        FeatureInfo("speeding_chime", "Speeding chime",
+            "A chime when your speed passes the limit during navigation, as in Waze. Quiet while navigation is muted.",
+            WAZE, default = false),
+        FeatureInfo("morphe_speeding_chime", "When to chime", "", WAZE,
+            input = "choice:Off|At the limit|When the speedometer turns red|Well over the limit"),
+        FeatureInfo("external_data", "Camera and Waze alerts",
+            "Lets the switches below work: alerts and pins on Maps' own map. Changes here need Restart Maps.", WAZE),
+        FeatureInfo("morphe_speed_cameras", "Speed cameras",
+            "Chimes and shows a note for a speed or red light camera ahead. Downloads the cameras near you from " +
+                "OpenStreetMap.", WAZE, default = false),
+        FeatureInfo("morphe_speed_cameras_on_map", "Speed cameras on the map", "", WAZE),
+        FeatureInfo("morphe_flock_cameras", "Flock cameras",
+            "Flock and other license plate readers, as DeFlock maps them. Downloads the ones near you from " +
+                "OpenStreetMap.", WAZE, default = false),
+        FeatureInfo("morphe_flock_cameras_on_map", "Flock cameras on the map", "", WAZE),
+        FeatureInfo("morphe_flock_cameras_chime", "Chime for a Flock camera ahead", "", WAZE),
+        FeatureInfo("morphe_camera_download_area", "Camera download area", "", WAZE,
+            input = "choice:About 25 km|About 75 km|About 125 km|About 175 km"),
+        FeatureInfo("morphe_waze_alerts", "Alerts from Waze",
+            "Police and other reports from Waze on this phone, shown as pins with a chime as one comes up ahead. " +
+                "Needs a Waze patched with Share alerts with Maps, signed in and open (the background is enough).",
+            WAZE, default = false),
+        FeatureInfo("morphe_waze_alerts_on_map", "Waze alerts on the map", "", WAZE),
+        FeatureInfo("morphe_waze_alerts_chime", "Chime for a Waze alert ahead", "", WAZE),
+        FeatureInfo("morphe_start_waze_with_maps", "Start Waze with Maps",
+            "Runs Waze in the background while Maps is open.", WAZE, default = false),
+    ) + wazeKinds() + listOf(
         FeatureInfo("morphe_sort_by_distance", "Sort search results by distance",
             "Nearest places first, unless you pick another order.", SEARCH, default = false),
 
@@ -161,6 +191,11 @@ object Catalog {
         FeatureInfo("morphe_show_ask_maps_badge", "Ask Maps", "", BADGES, default = false),
     ) + badges()
 
+
+    /** One switch per kind of Waze alert, folded into Morphe's bit mask by the hooks. */
+    const val WAZE_KIND = "morphe_waze_kind:"
+
+    private fun wazeKinds() = WAZE_KINDS.mapIndexed { i, label -> FeatureInfo("$WAZE_KIND$i", label, "", WAZE, default = i == 0) }
 
     private fun badges() = (listOf(
         "Home", "Work", "Gas", "Groceries", "Hotels", "Parks", "Things to do", "Shopping", "Hospitals & clinics",
@@ -180,6 +215,7 @@ object Catalog {
     const val PLACES = "Place sheets"
     const val APPEARANCE = "Appearance"
     const val PRIVACY = "Privacy and location"
+    const val WAZE = "Waze and cameras"
 
     /** Which page, heading and parent switch each feature goes under. */
     private fun arrange(f: FeatureInfo): FeatureInfo {
@@ -217,6 +253,16 @@ object Catalog {
             k == "morphe_round_search_bar_icon" -> f.copy(group = "Search bar", parent = "morphe_show_search_bar_icon")
             k == "morphe_proxy_host" || k == "morphe_proxy_port" -> f.copy(group = "Proxy", parent = "morphe_proxy_on")
             k == "morphe_proxy_on" -> f.copy(group = "Proxy")
+            k == "speeding_chime" -> f.copy(group = "Speeding chime")
+            k == "morphe_speeding_chime" -> f.copy(group = "Speeding chime", parent = "speeding_chime")
+            k == "external_data" -> f.copy(group = "Alerts")
+            k in setOf("morphe_speed_cameras", "morphe_flock_cameras", "morphe_waze_alerts") ->
+                f.copy(group = if (k == "morphe_waze_alerts") "Waze" else "Cameras", parent = "external_data")
+            k == "morphe_speed_cameras_on_map" -> f.copy(group = "Cameras", parent = "morphe_speed_cameras")
+            k.startsWith("morphe_flock_cameras_") -> f.copy(group = "Cameras", parent = "morphe_flock_cameras")
+            k == "morphe_camera_download_area" -> f.copy(group = "Cameras", parent = "external_data")
+            k.startsWith("morphe_waze_") || k == "morphe_start_waze_with_maps" ->
+                f.copy(group = if (k.startsWith(WAZE_KIND)) "Waze alert types" else "Waze", parent = "morphe_waze_alerts")
             k == "morphe_map_report_button" -> f.copy(category = NAVIGATION, group = "Map buttons")
             else -> f
         }
@@ -225,6 +271,6 @@ object Catalog {
     val features: List<FeatureInfo> = raw.map(::arrange)
 
     /** The pages of the settings app, in order. */
-    val categories = listOf(ADS, PLACES, SEARCH, CLUTTER, APPEARANCE, NAVIGATION, TABS, PROFILE, PRIVACY)
+    val categories = listOf(ADS, PLACES, SEARCH, CLUTTER, APPEARANCE, NAVIGATION, WAZE, TABS, PROFILE, PRIVACY)
         .filter { c -> features.any { it.category == c } }
 }

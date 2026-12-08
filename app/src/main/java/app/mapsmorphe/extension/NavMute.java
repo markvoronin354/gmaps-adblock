@@ -19,7 +19,16 @@ public final class NavMute {
     }
 
     /** Rewritten by the patch: the controller's mute level now, by name -- UNMUTED, MINIMAL or MUTED. */
-    static String level(Object controller) { return null; }
+    public static volatile java.lang.reflect.Method levelGetter;
+
+    static String level(Object controller) {
+        try {
+            Object level = levelGetter == null ? null : levelGetter.invoke(controller);
+            return level == null ? null : ((Enum<?>) level).name();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 
     static boolean muted() {
         Object c = controller;

@@ -158,27 +158,43 @@ public final class MapPins {
         });
     }
 
-    /** Rewritten by the patch: the generator draws its place list again (through withLocal). */
-    static void redraw(Object labels) {}
+    /** Maps' side of the pins, written by the module against Maps' classes. */
+    public interface Impl {
+        void redraw(Object labels) throws Throwable;
+        String aliasName(Object place) throws Throwable;
+        Object immutable(List<Object> places) throws Throwable;
+        Object listInfo(String id, String type, String name, String emoji) throws Throwable;
+        Object item(long high, long low, double lat, double lng, String title, String subtitle, int alias, Object list, boolean starred) throws Throwable;
+    }
 
-    /** Rewritten by the patch: the name of a personal place's alias (HOME, WORK, NICKNAME), or null. */
-    static String aliasName(Object place) { return null; }
+    public static volatile Impl impl;
 
-    /** Rewritten by the patch: Maps' own immutable list of [places]. */
-    static Object immutable(List<Object> places) { return places; }
+    /** The generator draws its place list again (through withLocal). */
+    static void redraw(Object labels) throws Throwable { if (impl != null) impl.redraw(labels); }
 
-    /**
-     * Rewritten by the patch: Maps' description of the list [id] -- [type] is its kind's name (FAVORITES,
-     * CUSTOM, ...); a CUSTOM list with an [emoji] is drawn with it.
-     */
-    static Object listInfo(String id, String type, String name, String emoji) { return null; }
+    /** The name of a personal place's alias (HOME, WORK, NICKNAME), or null. */
+    static String aliasName(Object place) {
+        try { return impl == null ? null : impl.aliasName(place); } catch (Throwable t) { return null; }
+    }
 
-    /**
-     * Rewritten by the patch: one of Maps' personal places at [lat],[lng] with feature id [high]:[low]
-     * (0:0 for a bare spot), named [title]; [alias] Home, Work or a label, [list] a listInfo or null,
-     * [starred] for Starred places.
-     */
+    /** Maps' own immutable list of [places]. */
+    static Object immutable(List<Object> places) {
+        try { return impl == null ? places : impl.immutable(places); } catch (Throwable t) { return places; }
+    }
+
+    /** Maps' description of the list [id] -- [type] is its kind's name; a CUSTOM list with an [emoji] is drawn with it. */
+    static Object listInfo(String id, String type, String name, String emoji) {
+        try { return impl == null ? null : impl.listInfo(id, type, name, emoji); } catch (Throwable t) {
+            android.util.Log.w("MapsMorphe", "map pins: list", t);
+            return null;
+        }
+    }
+
+    /** One of Maps' personal places at [lat],[lng]; see Impl. */
     static Object item(long high, long low, double lat, double lng, String title, String subtitle, int alias, Object list, boolean starred) {
-        return null;
+        try { return impl == null ? null : impl.item(high, low, lat, lng, title, subtitle, alias, list, starred); } catch (Throwable t) {
+            android.util.Log.w("MapsMorphe", "map pins: item", t);
+            return null;
+        }
     }
 }

@@ -458,6 +458,7 @@ public final class MorpheSettings {
         if (POWER_SAVING_WAKE_SECONDS.equals(key)) return 30;
         if (CAMERA_DOWNLOAD_AREA.equals(key)) return SpeedCameras.AREA_DEFAULT;
         if (WAZE_ALERT_TYPES.equals(key)) return WazeAlerts.DEFAULT_KINDS;
+        if (SPEEDING_CHIME.equals(key)) return SpeedAlerts.AT_LIMIT;
         return 0;
     }
 

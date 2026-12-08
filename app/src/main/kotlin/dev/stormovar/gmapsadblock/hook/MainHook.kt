@@ -110,6 +110,10 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
             val parent = f.parent ?: continue
             if (map[parent] == false) map[f.key] = false
         }
+        // Waze alert types: Morphe keeps them as one number, a bit per kind.
+        var kinds = 0
+        Catalog.WAZE_KINDS.indices.forEach { i -> if (map["${Catalog.WAZE_KIND}$i"] == true) kinds = kinds or (1 shl i) }
+        map["morphe_waze_alert_types"] = kinds
         return map
     }
 

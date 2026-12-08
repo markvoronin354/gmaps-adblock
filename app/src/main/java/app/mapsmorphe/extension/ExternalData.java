@@ -41,7 +41,7 @@ public final class ExternalData {
      * Injection point: called from {@link MorpheSettings#setContext} in every process of Maps. Only the main one
      * downloads and listens.
      */
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || context == null || !patched()) return;
         try {
             if (!context.getPackageName().equals(Application.getProcessName())) return;

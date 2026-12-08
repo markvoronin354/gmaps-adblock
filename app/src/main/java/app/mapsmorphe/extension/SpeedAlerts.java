@@ -26,13 +26,23 @@ public final class SpeedAlerts {
     static boolean patched() { return MorpheSettings.patched("SpeedAlerts"); }
 
     /** Rewritten by the patch: the speedometer's speed, in its own units; -1 when unknown. */
-    static int speed(Object speedometer) { return -1; }
+    /** Set by the Xposed module: the speedometer's fields and its km/h constant. */
+    public static volatile java.lang.reflect.Field speedField, limitField, unitsField;
+    public static volatile Object kmhUnits;
+
+    static int speed(Object speedometer) {
+        try { return speedField == null ? -1 : speedField.getInt(speedometer); } catch (Throwable t) { return -1; }
+    }
 
     /** Rewritten by the patch: the speed limit, in the same units; -1 when there is none. */
-    static int limit(Object speedometer) { return -1; }
+    static int limit(Object speedometer) {
+        try { return limitField == null ? -1 : limitField.getInt(speedometer); } catch (Throwable t) { return -1; }
+    }
 
     /** Rewritten by the patch: whether those units are km/h. */
-    static boolean kmh(Object speedometer) { return false; }
+    static boolean kmh(Object speedometer) {
+        try { return unitsField != null && unitsField.get(speedometer) == kmhUnits; } catch (Throwable t) { return false; }
+    }
 
     /** From the navigation speedometer, each time its speed or speed limit changes. */
     public static void onSpeedometer(Object speedometer) {
