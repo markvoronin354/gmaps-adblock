@@ -102,10 +102,15 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
         val map = LinkedHashMap<String, Any?>()
         for (f in Catalog.features) map[f.key] = f.default
         prefs?.all?.let { map.putAll(it) }
+        // Morphe features this module doesn't port yet: off, so the ported code doesn't count on them. The floating
+        // search bar is what lays the search box over the suggestions; without it a box moved down is covered.
+        for (key in NOT_PORTED) map.putIfAbsent(key, false)
         return map
     }
 
     companion object {
+        private val NOT_PORTED = listOf("morphe_floating_search_bar")
+
         fun load(): Settings {
             val prefs = try {
                 XSharedPreferences(BuildConfig.APPLICATION_ID, Catalog.PREFS).also { it.reload() }
