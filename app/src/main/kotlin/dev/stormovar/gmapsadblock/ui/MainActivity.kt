@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -40,6 +41,11 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -167,12 +173,17 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
             Catalog.features.forEach { put(it.key, prefs.getBoolean(it.key, it.default)) }
         }
     }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != null) { page = null }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("Maps Adblock") },
+                title = { Text(page ?: "Maps Adblock") },
+                navigationIcon = {
+                    if (page != null) TextButton(onClick = { page = null }) { Text("‹ Back") }
+                },
                 actions = { TextButton(onClick = { MainActivity.shareLog(context) }) { Text("Share log") } },
                 scrollBehavior = scroll,
             )
@@ -181,31 +192,67 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
             ExtendedFloatingActionButton(onClick = onApply) { Text("Apply and restart Maps") }
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item { StatusCard(mapsVersion(context), shared) }
-            items(Catalog.categories) { category ->
-                Section(category, Catalog.features.filter { it.category == category }, values) { key, on ->
-                    values[key] = on
-                    prefs.edit().putBoolean(key, on).apply()
+        val contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = padding.calculateTopPadding() + 8.dp,
+            bottom = padding.calculateBottomPadding() + 96.dp,
+        )
+        val current = page
+        if (current == null) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { StatusCard(mapsVersion(context), shared) }
+                items(Catalog.categories) { category ->
+                    val features = Catalog.features.filter { it.category == category }
+                    PageCard(category, features, values) { page = category }
+                }
+                item {
+                    Text(
+                        "Changes take effect after Maps restarts. Features that can't find their code in your Maps " +
+                            "version do nothing; Share log lists them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
                 }
             }
-            item {
-                Text(
-                    "Changes take effect after Maps restarts. Features that can't find their code in your Maps " +
-                        "version do nothing; Vector's log lists them under the GMapsAdblock prefix.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+        } else {
+            val groups = Catalog.features.filter { it.category == current }.groupBy { it.group }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(groups.keys.toList()) { group ->
+                    Section(group, groups.getValue(group), values) { key, on ->
+                        values[key] = on
+                        prefs.edit().putBoolean(key, on).apply()
+                    }
+                }
             }
+        }
+    }
+}
+
+/** A page of the home screen: its name and how many of its main switches are on. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PageCard(title: String, features: List<FeatureInfo>, values: Map<String, Boolean>, onClick: () -> Unit) {
+    val main = features.filter { it.parent == null }
+    val on = main.count { values[it.key] == true }
+    val names = main.take(3).joinToString(", ") { it.title } + if (main.size > 3) ", …" else ""
+    Card(shape = RoundedCornerShape(24.dp), onClick = onClick) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(names, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("$on of ${main.size} on", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("  ›", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -242,7 +289,7 @@ private fun Section(
     onChange: (String, Boolean) -> Unit,
 ) {
     Column {
-        Text(
+        if (title.isNotEmpty()) Text(
             title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
@@ -251,20 +298,22 @@ private fun Section(
         Card(shape = RoundedCornerShape(24.dp)) {
             features.forEachIndexed { i, f ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+                val enabled = f.parent == null || values[f.parent] == true
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f)
+                        .padding(start = if (f.parent != null) 36.dp else 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(f.title, style = MaterialTheme.typography.bodyLarge)
-                        Text(
+                        if (f.summary.isNotEmpty()) Text(
                             f.summary,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Switch(checked = values[f.key] == true, onCheckedChange = { onChange(f.key, it) })
+                    Switch(checked = values[f.key] == true, enabled = enabled, onCheckedChange = { onChange(f.key, it) })
                 }
             }
         }

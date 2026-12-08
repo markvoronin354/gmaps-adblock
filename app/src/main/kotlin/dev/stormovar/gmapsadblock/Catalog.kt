@@ -10,6 +10,10 @@ data class FeatureInfo(
     val summary: String,
     val category: String,
     val default: Boolean = true,
+    /** A heading inside the page, for related switches. */
+    val group: String = "",
+    /** The switch this one only matters under: shown dimmed while that one is off. */
+    val parent: String? = null,
 )
 
 object Catalog {
@@ -18,11 +22,11 @@ object Catalog {
 
     const val ADS = "Ads"
     const val CLUTTER = "Popups and clutter"
-    const val SEARCH = "Search bar"
+    const val SEARCH = "Search"
     const val DISPLAY = "Display"
     const val PROFILE = "Profile popup"
     const val TABS = "Bottom navigation bar"
-    const val NAVIGATION = "Navigation"
+    const val NAVIGATION = "Navigation and driving"
     const val BADGES = "Search badges"
 
     private val hiddenBadges = setOf(
@@ -32,7 +36,7 @@ object Catalog {
         "Charging stations", "Mail & shipping", "Pharmacies",
     )
 
-    val features = listOf(
+    private val raw = listOf(
         FeatureInfo("promoted_pins", "Hide promoted pins",
             "Removes the square ad pins from the map, and the \"Square pins are ads\" tip.", ADS),
         FeatureInfo("sponsored_results", "Hide sponsored results",
@@ -128,5 +132,36 @@ object Catalog {
         "more_from_app" to "\"More from this app\" heading", "privacy_policy" to "Privacy Policy", "terms" to "Terms of Service",
     ).map { (id, title) -> FeatureInfo("morphe_show_profile:$id", title, "", PROFILE) }
 
-    val categories get() = features.map { it.category }.distinct()
+    const val PLACES = "Place sheets"
+    const val APPEARANCE = "Appearance"
+
+    /** Which page, heading and parent switch each feature goes under. */
+    private fun arrange(f: FeatureInfo): FeatureInfo {
+        val k = f.key
+        return when {
+            k in setOf("ask_maps", "order_buttons", "add_place_rows", "business_row") -> f.copy(category = PLACES)
+            k in setOf("voice_button", "lens_button", "search_box_clear") -> f.copy(category = SEARCH, group = "Search bar")
+            k == "morphe_sort_by_distance" -> f.copy(category = SEARCH, group = "Results")
+            k == "search_badges" -> f.copy(category = SEARCH, group = "Badges under the search bar")
+            k == "morphe_show_ask_maps_badge" || k.startsWith("morphe_show_badge:") ->
+                f.copy(category = SEARCH, group = "Badges under the search bar", parent = "search_badges")
+            k == "morphe_keep_account_sheet_open" -> f.copy(category = CLUTTER)
+            k in setOf("follow_phone_theme", "morphe_match_navigation_theme", "morphe_oled_map", "high_refresh_rate") ->
+                f.copy(category = APPEARANCE)
+            k.startsWith("morphe_show_profile:") -> f.copy(parent = "profile_popup")
+            f.category == TABS && k != "navigation_bar" -> f.copy(parent = "navigation_bar")
+            k == "morphe_power_saving_mode" -> f.copy(category = NAVIGATION, group = "Power saving screen")
+            k.startsWith("morphe_power_saving_show") ->
+                f.copy(category = NAVIGATION, group = "Power saving screen", parent = "morphe_power_saving_mode")
+            k in setOf("morphe_driving_mode_button", "driving_screen") -> f.copy(category = NAVIGATION, group = "Driving mode")
+            k == "morphe_map_report_button" -> f.copy(category = NAVIGATION, group = "Map buttons")
+            else -> f
+        }
+    }
+
+    val features: List<FeatureInfo> = raw.map(::arrange)
+
+    /** The pages of the settings app, in order. */
+    val categories = listOf(ADS, PLACES, SEARCH, CLUTTER, APPEARANCE, NAVIGATION, TABS, PROFILE)
+        .filter { c -> features.any { it.category == c } }
 }
