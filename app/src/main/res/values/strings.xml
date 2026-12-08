@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Maps Adblock</string>
+    <string name="xposed_description">Removes promoted pins, sponsored search results and place-sheet ads from Google Maps.</string>
+</resources>
