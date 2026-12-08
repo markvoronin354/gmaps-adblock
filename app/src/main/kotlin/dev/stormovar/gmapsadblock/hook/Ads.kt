@@ -95,7 +95,9 @@ object ParamGroups {
     private fun installFor(h: H, enumName: String, groupName: String, lookups: List<String>): Int {
         @Suppress("UNCHECKED_CAST")
         val enumClass = h.cls(enumName) as Class<out Enum<*>>
-        val group = enumClass.enumConstants!!.first { it.name == groupName }
+        val names = groupName.split("|").toSet()
+        val groups: Set<Any> = enumClass.enumConstants!!.filter { it.name in names }.toSet()
+        if (groups.isEmpty()) return 0
         var hooked = 0
         for (d in lookups) {
             try {
@@ -110,9 +112,10 @@ object ParamGroups {
                     ?: error("no default instance in ${valueType.name}")
                 val told = java.util.concurrent.atomic.AtomicBoolean()
                 h.before(m) {
-                    if (it.args[0] === group) {
+                    val asked = it.args[0]
+                    if (asked != null && asked in groups) {
                         it.result = default
-                        if (told.compareAndSet(false, true)) Log.i("answered $groupName as unsent (${m.declaringClass.name}.${m.name})")
+                        if (told.compareAndSet(false, true)) Log.i("answered $asked as unsent (${m.declaringClass.name}.${m.name})")
                     }
                 }
                 hooked++
@@ -127,7 +130,29 @@ object ParamGroups {
 
 object PromotedPins : HookFeature {
     override val key = "promoted_pins"
-    override fun resolve(r: R) = ParamGroups.resolve(r, "PROMOTED_PLACES")
+    private val AD_LIKE = Regex("PROMOT|SPONSOR|(^|_)ADS?(_|$)|ADVERT|PIN_AD|LOCAL_AD")
+
+    override fun resolve(r: R): T {
+        val t = ParamGroups.resolve(r, "PROMOTED_PLACES").toMutableMap()
+        // Every group named for promoted content, in each enum the lookups take; the other ad-like names are logged.
+        val promoted = linkedSetOf("PROMOTED_PLACES")
+        var n = 0
+        while (t.containsKey("enum.$n")) {
+            val names = r.clsOrNull(t.getValue("enum.$n"))?.enumConstants?.map { (it as Enum<*>).name }.orEmpty()
+            Log.i("promoted pins: ad-like groups in ${t["enum.$n"]}: ${names.filter { AD_LIKE.containsMatchIn(it) }}")
+            promoted += names.filter { "PROMOT" in it }
+            n++
+        }
+        t["group"] = joined(promoted)
+        runCatching {
+            r.bridge.findMethod { matcher { usingStrings("ListPromotedPinAds") } }.forEach { m ->
+                Log.i("promoted pins: ListPromotedPinAds used by ${m.descriptor}, called from ${m.callers.take(5).map { it.descriptor }}")
+            }
+            r.bridge.findClass { matcher { usingStrings("PromotedPin") } }.take(10).forEach { c -> Log.i("promoted pins: class ${c.name} mentions PromotedPin") }
+        }
+        return t
+    }
+
     override fun install(h: H, t: T) = ParamGroups.install(h, t)
 }
 
