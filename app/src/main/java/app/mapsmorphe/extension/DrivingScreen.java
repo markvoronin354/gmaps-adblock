@@ -87,8 +87,13 @@ public final class DrivingScreen {
     /**
      * The id of the provider that makes that object. The patch makes this answer it.
      */
+    public static volatile int searchProviderIdValue = -1;
+    public static volatile String searchStartNameValue = "";
+    public static volatile java.lang.reflect.Method layersFactory;
+    public static volatile String layersShowNameValue = "";
+
     private static int searchProviderId() {
-        return -1;
+        return searchProviderIdValue;
     }
 
     /**
@@ -102,7 +107,7 @@ public final class DrivingScreen {
      * The name of its method that opens the search page. The patch makes this answer it.
      */
     private static String searchStartName() {
-        return "";
+        return searchStartNameValue;
     }
 
     // ---- Layers -------------------------------------------------------------------------------------------------
@@ -164,7 +169,7 @@ public final class DrivingScreen {
 
     // ---- The screen ---------------------------------------------------------------------------------------------
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context.getApplicationContext() instanceof Application)) return;
         registered = true;
         ((Application) context.getApplicationContext()).registerActivityLifecycleCallbacks(
@@ -330,14 +335,18 @@ public final class DrivingScreen {
      * Maps' Layers menu, as a dialog of its own. The patch makes this answer a new one.
      */
     private static Object layersMenu() {
-        return null;
+        try {
+            return layersFactory == null ? null : layersFactory.invoke(null, false);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /**
      * The name of the menu's method that shows it over a screen. The patch makes this answer it.
      */
     private static String layersShowName() {
-        return "";
+        return layersShowNameValue;
     }
 
     private static void openLayers(Activity activity) {

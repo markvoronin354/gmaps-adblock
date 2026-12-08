@@ -131,8 +131,10 @@ public final class MapReports {
     /**
      * The id of the provider that makes the report sender. The patch makes this answer it.
      */
+    public static volatile int providerIdValue = -1;
+
     private static int providerId() {
-        return -1;
+        return providerIdValue;
     }
 
     private static volatile Object provider;
@@ -221,7 +223,7 @@ public final class MapReports {
 
     // ---- The button ---------------------------------------------------------------------------------------------
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context.getApplicationContext() instanceof Application)) return;
         registered = true;
         ((Application) context.getApplicationContext()).registerActivityLifecycleCallbacks(

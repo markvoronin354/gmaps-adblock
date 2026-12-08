@@ -49,7 +49,7 @@ public final class HighRefreshRate {
         return enabled() ? mapFps : 0;
     }
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         // Choosing a display mode needs Android 6.
         if (registered || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !(context instanceof Application)
                 || !patched()) return;

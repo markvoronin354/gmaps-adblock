@@ -42,8 +42,14 @@ public final class DrivingMode {
 
     static int iconId() {
         Context context = MorpheSettings.context();
-        return context == null ? 0
-                : context.getResources().getIdentifier(ICON, "drawable", context.getPackageName());
+        if (context == null) return 0;
+        // The Morphe build adds its own car arrow; without it, one of Maps' own navigation arrows.
+        for (String name : new String[] {ICON, "quantum_gm_ic_navigation_vd_theme_24", "quantum_ic_navigation_vd_theme_24",
+                "quantum_gm_ic_navigation_black_24", "quantum_ic_navigation_black_24", "quantum_gm_ic_directions_car_vd_theme_24"}) {
+            int id = context.getResources().getIdentifier(name, "drawable", context.getPackageName());
+            if (id != 0) return id;
+        }
+        return 0;
     }
 
     static String description() {

@@ -61,7 +61,7 @@ final class NavigationDock {
     /** Where the card ends, in the sheet's own coordinates: the navigation bar's top, or the sheet's end if higher. */
     private static int cardBottom;
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context instanceof Application)) return;
         registered = true;
         ((Application) context).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {

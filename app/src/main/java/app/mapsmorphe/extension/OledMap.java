@@ -107,8 +107,12 @@ public final class OledMap {
      * The name of the chooser's method that answers whether it may choose a style now: not while satellite or terrain
      * show. The patch makes this answer it.
      */
+    /** Set by the Xposed module. */
+    public static volatile String mayStyle = "";
+    public static volatile String restyle = "";
+
     private static String mayStyleName() {
-        return "";
+        return mayStyle;
     }
 
     /**
@@ -116,7 +120,7 @@ public final class OledMap {
      * answer it.
      */
     private static String restyleName() {
-        return "";
+        return restyle;
     }
 
     /**
@@ -219,7 +223,7 @@ public final class OledMap {
                 .show();
     }
 
-    static synchronized void register(Context context) {
+    public static synchronized void register(Context context) {
         if (registered || !(context.getApplicationContext() instanceof Application)) return;
         registered = true;
         ((Application) context.getApplicationContext()).registerActivityLifecycleCallbacks(

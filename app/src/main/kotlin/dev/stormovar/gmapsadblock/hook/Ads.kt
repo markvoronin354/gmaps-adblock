@@ -15,6 +15,7 @@ object Features {
         FollowPhoneTheme, HighRefreshRate,
         ThemeSync, SearchBoxClear, KeepAccountSheet, ProfileMenu, NavigationBar,
         PowerSaving, SearchBadges, SortByDistance,
+        OledMap, DrivingButton, DrivingScreen, ReportButton,
     )
 }
 
