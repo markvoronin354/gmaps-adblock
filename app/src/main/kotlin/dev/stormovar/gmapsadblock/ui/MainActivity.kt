@@ -8,6 +8,13 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -197,7 +204,16 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
             top = padding.calculateTopPadding() + 8.dp,
             bottom = padding.calculateBottomPadding() + 96.dp,
         )
-        val current = page
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                val forward = targetState != null
+                val enter = slideInHorizontally(tween(320)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(320))
+                val exit = slideOutHorizontally(tween(320)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(200))
+                enter togetherWith exit
+            },
+            label = "page",
+        ) { current ->
         if (current == null) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -233,6 +249,7 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
                     }
                 }
             }
+        }
         }
     }
 }
