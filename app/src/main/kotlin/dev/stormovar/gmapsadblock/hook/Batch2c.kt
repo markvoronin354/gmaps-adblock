@@ -13,6 +13,7 @@ import app.mapsmorphe.extension.OledMap as XOledMap
 import app.mapsmorphe.extension.DrivingMode as XDrivingMode
 import app.mapsmorphe.extension.DrivingScreen as XDrivingScreen
 import app.mapsmorphe.extension.MapReports as XMapReports
+import app.mapsmorphe.extension.SearchBarPosition as XSearchBarPosition
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -424,11 +425,11 @@ object BottomSearchBar : HookFeature {
 
     override fun install(h: H, t: T) {
         MorpheSettings.markPatched("SearchBarPosition")
-        app.mapsmorphe.extension.SearchBarPosition.register(h.app)
+        XSearchBarPosition.register(h.app)
         t["logo"]?.let { name ->
             val z = java.lang.Boolean.TYPE
             h.before(h.cls(name).getDeclaredConstructor(z, z)) { p ->
-                p.args[0] = app.mapsmorphe.extension.SearchBarPosition.logoVisible(p.args[0] as Boolean)
+                p.args[0] = XSearchBarPosition.logoVisible(p.args[0] as Boolean)
             }
         }
         val inEntry = ThreadLocal<IntArray>()
@@ -439,7 +440,7 @@ object BottomSearchBar : HookFeature {
             h.after(entry) { entryDepth()[0]-- }
             h.before(h.member(t.getValue("entryInit"))) { p ->
                 if (entryDepth()[0] > 0 && p.args.size >= 2 && p.args[1] != null) {
-                    p.args[1] = app.mapsmorphe.extension.SearchBarPosition.directionsShown(p.args[1])
+                    p.args[1] = XSearchBarPosition.directionsShown(p.args[1])
                 }
             }
         }
@@ -454,7 +455,7 @@ object BottomSearchBar : HookFeature {
         }
         val getTop = View::class.java.getDeclaredMethod("getTop")
         val getBottom = View::class.java.getDeclaredMethod("getBottom")
-        h.after(getTop) { p -> if (depth()[0] > 0 && app.mapsmorphe.extension.SearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
-        h.after(getBottom) { p -> if (depth()[0] > 0 && app.mapsmorphe.extension.SearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
+        h.after(getTop) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
+        h.after(getBottom) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
     }
 }
