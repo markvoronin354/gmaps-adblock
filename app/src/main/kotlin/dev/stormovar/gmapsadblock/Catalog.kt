@@ -25,6 +25,13 @@ object Catalog {
     const val NAVIGATION = "Navigation"
     const val BADGES = "Search badges"
 
+    private val hiddenBadges = setOf(
+        "More", "Restaurants", "Bars", "Coffee", "Brunch", "Dessert", "Delivery", "Gyms", "Art", "Nightlife",
+        "Live music", "Movies", "Museums", "Beauty supplies", "Electronics", "Car dealers", "Home & garden", "Apparel",
+        "Sporting goods", "Convenience stores", "Beauty salons", "Car rental", "Car repair", "Dry cleaning",
+        "Charging stations", "Mail & shipping", "Pharmacies",
+    )
+
     val features = listOf(
         FeatureInfo("promoted_pins", "Hide promoted pins",
             "Removes the square ad pins from the map, and the \"Square pins are ads\" tip.", ADS),
@@ -95,12 +102,6 @@ object Catalog {
         FeatureInfo("morphe_show_ask_maps_badge", "Ask Maps", "", BADGES, default = false),
     ) + badges()
 
-    private val hiddenBadges = setOf(
-        "More", "Restaurants", "Bars", "Coffee", "Brunch", "Dessert", "Delivery", "Gyms", "Art", "Nightlife",
-        "Live music", "Movies", "Museums", "Beauty supplies", "Electronics", "Car dealers", "Home & garden", "Apparel",
-        "Sporting goods", "Convenience stores", "Beauty salons", "Car rental", "Car repair", "Dry cleaning",
-        "Charging stations", "Mail & shipping", "Pharmacies",
-    )
 
     private fun badges() = (listOf(
         "Home", "Work", "Gas", "Groceries", "Hotels", "Parks", "Things to do", "Shopping", "Hospitals & clinics",
