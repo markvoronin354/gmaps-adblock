@@ -703,38 +703,71 @@ public final class Steer {
         });
     }
 
-    // ---- written by the patch against Maps' classes --------------------------------------------
+    // ---- Maps' side, written by the module against Maps' classes ------------------------------------
 
-    /** Rewritten by the patch: {waypoints, pass-through points} in a request. */
-    static int[] counts(Object request) { return null; }
+    public interface Impl {
+        int[] counts(Object request) throws Throwable;
+        Object via(double lat, double lng, int leg) throws Throwable;
+        List<?> waypoints(Object request) throws Throwable;
+        Object immutable(List<Object> items) throws Throwable;
+        int tripCount(Object response) throws Throwable;
+        int tripMode(Object response, int i) throws Throwable;
+        double[] polyline(Object response, int i) throws Throwable;
+        boolean sessionActive(Object s) throws Throwable;
+        void refetch(Object session) throws Throwable;
+    }
 
-    /** Rewritten by the patch: a pass-through point at [lat],[lng] on leg [leg]. */
-    static Object via(double lat, double lng, int leg) { return null; }
+    public static volatile Impl impl;
 
-    /** Rewritten by the patch: the request parameters' waypoints, start first. */
-    static List<?> waypoints(Object request) { return null; }
+    private static void warn(String what, Throwable t) {
+        android.util.Log.w("MapsMorphe", "avoid flock: " + what, t);
+    }
 
-    /** Rewritten by the patch: the request parameters' travel mode (0 driving, 6 several), or -1. */
+    /** {waypoints, pass-through points} in a request. */
+    static int[] counts(Object request) {
+        try { return impl == null ? null : impl.counts(request); } catch (Throwable t) { warn("counts", t); return null; }
+    }
+
+    /** A pass-through point at [lat],[lng] on leg [leg]. */
+    static Object via(double lat, double lng, int leg) {
+        try { return impl == null ? null : impl.via(lat, lng, leg); } catch (Throwable t) { warn("via", t); return null; }
+    }
+
+    /** The request parameters' waypoints, start first. */
+    static List<?> waypoints(Object request) {
+        try { return impl == null ? null : impl.waypoints(request); } catch (Throwable t) { warn("waypoints", t); return null; }
+    }
+
+    /** The request parameters' travel mode (0 driving, 6 several), or -1. Not found by the module. */
     static int requestMode(Object params) { return -1; }
 
-    /** Rewritten by the patch: Maps' own immutable list of [items]. */
-    static Object immutable(List<Object> items) { return items; }
+    /** Maps' own immutable list of [items]. */
+    static Object immutable(List<Object> items) {
+        try { return impl == null ? items : impl.immutable(items); } catch (Throwable t) { warn("list", t); return items; }
+    }
 
-    /** Rewritten by the patch: the number of trips in a directions answer. */
-    static int tripCount(Object response) { return 0; }
+    /** The number of trips in a directions answer. */
+    static int tripCount(Object response) {
+        try { return impl == null ? 0 : impl.tripCount(response); } catch (Throwable t) { warn("trips", t); return 0; }
+    }
 
-    /** Rewritten by the patch: trip [i]'s travel mode (0 = driving). */
-    static int tripMode(Object response, int i) { return -1; }
+    /** Trip [i]'s travel mode (0 = driving). */
+    static int tripMode(Object response, int i) {
+        try { return impl == null ? -1 : impl.tripMode(response, i); } catch (Throwable t) { warn("mode", t); return -1; }
+    }
 
-    /** Rewritten by the patch: trip [i]'s route as lat, lng, lat, lng, ... in degrees, or null. */
-    static double[] polyline(Object response, int i) { return null; }
+    /** Trip [i]'s route as lat, lng, lat, lng, ... in degrees, or null. */
+    static double[] polyline(Object response, int i) {
+        try { return impl == null ? null : impl.polyline(response, i); } catch (Throwable t) { warn("polyline", t); return null; }
+    }
 
-    /** Rewritten by the patch: whether the session [s] is still going (its controller has a session key). */
-    static boolean sessionActive(Object s) { return false; }
+    /** Whether the session [s] is still going (its controller has a session key). */
+    static boolean sessionActive(Object s) {
+        try { return impl != null && impl.sessionActive(s); } catch (Throwable t) { warn("session", t); return false; }
+    }
 
-    /**
-     * Rewritten by the patch: the session's controller asks for its directions again, as for a changed
-     * route option (an OPTIONS_CHANGED request); nothing when the session has ended.
-     */
-    static void refetch(Object session) {}
+    /** The session's controller asks for its directions again, as for a changed route option. */
+    static void refetch(Object session) {
+        try { if (impl != null) impl.refetch(session); } catch (Throwable t) { warn("refetch", t); }
+    }
 }

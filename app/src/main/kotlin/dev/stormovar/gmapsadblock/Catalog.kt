@@ -172,6 +172,10 @@ object Catalog {
                 "OpenStreetMap.", WAZE, default = false),
         FeatureInfo("morphe_flock_cameras_on_map", "Flock cameras on the map", "", WAZE),
         FeatureInfo("morphe_flock_cameras_chime", "Chime for a Flock camera ahead", "", WAZE),
+        FeatureInfo("morphe_avoid_flock_cameras", "Avoid Flock cameras",
+            "Steers driving directions around them: a camera-free way is worked out with BRouter, an OpenStreetMap " +
+                "router, and Maps asks Google again for a route through it. Your route's start and end go to brouter.de. " +
+                "A detour more than half again as long is dropped.", WAZE, default = false),
         FeatureInfo("morphe_camera_download_area", "Camera download area", "", WAZE,
             input = "choice:About 25 km|About 75 km|About 125 km|About 175 km"),
         FeatureInfo("morphe_waze_alerts", "Alerts from Waze",
@@ -259,7 +263,7 @@ object Catalog {
             k in setOf("morphe_speed_cameras", "morphe_flock_cameras", "morphe_waze_alerts") ->
                 f.copy(group = if (k == "morphe_waze_alerts") "Waze" else "Cameras", parent = "external_data")
             k == "morphe_speed_cameras_on_map" -> f.copy(group = "Cameras", parent = "morphe_speed_cameras")
-            k.startsWith("morphe_flock_cameras_") -> f.copy(group = "Cameras", parent = "morphe_flock_cameras")
+            k.startsWith("morphe_flock_cameras_") || k == "morphe_avoid_flock_cameras" -> f.copy(group = "Cameras", parent = "morphe_flock_cameras")
             k == "morphe_camera_download_area" -> f.copy(group = "Cameras", parent = "external_data")
             k.startsWith("morphe_waze_") || k == "morphe_start_waze_with_maps" ->
                 f.copy(group = if (k.startsWith(WAZE_KIND)) "Waze alert types" else "Waze", parent = "morphe_waze_alerts")
