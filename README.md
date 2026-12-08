@@ -14,7 +14,7 @@ Tested target: Maps 26.48.00.1027729593.
 
 ## Install
 
-1. Download `GMapsAdblock.apk` from the `latest` release. CI builds use a random signing key, so uninstall the previous build first.
+1. Download `GMapsAdblock.apk` from the `latest` release. Builds from v0.2.1 on share one signing key (signing/release.jks), so updates install over each other. Uninstall once if you have an older build.
 2. Enable the module in Vector, scoped to Google Maps.
 3. Force-stop Maps and open it. If promoted pins are still cached, clear Maps' cache once.
 

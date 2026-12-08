@@ -18,20 +18,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "Using the fixed signing key"
-          else
-            echo "No SIGNING_KEYSTORE_B64 secret: signing with a random debug key"
-          fi
       - name: Build APK
-        env:
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: gradle :app:assembleRelease
       - name: Check APK contents
         run: unzip -l app/build/outputs/apk/release/app-release.apk | grep -E 'xposed_init|classes|libdexkit|AndroidManifest'
@@ -48,5 +35,5 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest GMapsAdblock.apk \
             --title "Latest build ($(git rev-parse --short HEAD))" \
-            --notes "Install GMapsAdblock.apk, enable it in Vector scoped to Google Maps, then force-stop Maps. CI builds use a random signing key, so uninstall the previous build first. Built from ${GITHUB_SHA}." \
+            --notes "Install GMapsAdblock.apk, enable it in Vector scoped to Google Maps, then force-stop Maps. Builds from v0.2.1 on share one signing key and install over each other. Built from ${GITHUB_SHA}." \
             --target "${GITHUB_SHA}" --prerelease
