@@ -89,13 +89,23 @@ class MainActivity : ComponentActivity() {
                     val p = Runtime.getRuntime().exec(arrayOf("su", "-c", script))
                     val out = p.inputStream.bufferedReader().readLines()
                     p.waitFor()
-                    out.distinct().takeLast(400).joinToString("\n")
+                    trim(out.distinct())
                 }.getOrNull()
+                // Also saved as a file, for when the text is too long to paste.
+                val saved = text?.takeIf { it.isNotBlank() }?.let { t ->
+                    runCatching {
+                        val tmp = java.io.File(context.cacheDir, "GMapsAdblock-log.txt").apply { writeText(t) }
+                        tmp.setReadable(true, false)
+                        Runtime.getRuntime().exec(arrayOf("su", "-c",
+                            "cp ${tmp.absolutePath} /sdcard/Download/GMapsAdblock-log.txt && chmod 666 /sdcard/Download/GMapsAdblock-log.txt")).waitFor() == 0
+                    }.getOrDefault(false)
+                } ?: false
                 android.os.Handler(context.mainLooper).post {
                     when {
                         text == null -> Toast.makeText(context, "Couldn't get root to read the log.", Toast.LENGTH_LONG).show()
                         text.isBlank() -> Toast.makeText(context, "No GMapsAdblock lines yet. Open Maps first.", Toast.LENGTH_LONG).show()
                         else -> {
+                            if (saved) Toast.makeText(context, "Also saved to Download/GMapsAdblock-log.txt", Toast.LENGTH_LONG).show()
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                                 .setType("text/plain")
                                 .putExtra(android.content.Intent.EXTRA_SUBJECT, "Maps Adblock log")
@@ -105,6 +115,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }.start()
+        }
+
+        /**
+         * The last Maps launch in full, plus what the module found the last time it scanned Maps (only logged on
+         * the first launch after an update), with long lines cut.
+         */
+        private fun trim(lines: List<String>): String {
+            val cut = lines.map { if (it.length > 400) it.take(400) + " …" else it }
+            val start = cut.indexOfLast { "loaded into" in it }.coerceAtLeast(0)
+            val last = cut.drop(start)
+            val earlierScan = cut.take(start).filter { "found '" in it || "resolved in" in it || "ERROR" in it }
+                .filter { it !in last }.takeLast(80)
+            val parts = mutableListOf<String>()
+            if (earlierScan.isNotEmpty()) parts += "--- last scan ---\n" + earlierScan.joinToString("\n")
+            parts += "--- last Maps launch ---\n" + last.takeLast(250).joinToString("\n")
+            return parts.joinToString("\n")
         }
 
         fun restartMaps(context: Context) {

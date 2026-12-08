@@ -25,8 +25,25 @@ object Features {
  * renderer's copy alike, the group's default parameters, in which the feature is off.
  */
 object ParamGroups {
+    /**
+     * Several enums can have a constant with the group's name (the Morphe notes count three for PROMOTED_PLACES):
+     * every one that has a lookup is hooked, entries numbered 0, 1, ...
+     */
     fun resolve(r: R, group: String): T {
-        val enums = r.enumsWith(group)
+        val all = r.enumsWith(group)
+        val t = mutableMapOf("group" to group)
+        var n = 0
+        for (e in all) {
+            val one = runCatching { resolveFor(r, group, listOf(e)) }.getOrNull() ?: continue
+            t["enum.$n"] = one.getValue("enum")
+            t["lookups.$n"] = one.getValue("lookups")
+            n++
+        }
+        if (n == 0) missing("no parameter lookup for $group among ${all.map { it.name }}")
+        return t
+    }
+
+    private fun resolveFor(r: R, group: String, enums: List<org.luckypray.dexkit.result.ClassData>): T {
         for (e in enums) {
             val takers = r.bridge.findMethod { matcher { paramTypes(e.name) } }
                 .filter { it.isMethod && r.isProtoMessage(it.returnTypeName) }
@@ -66,11 +83,21 @@ object ParamGroups {
     }
 
     fun install(h: H, t: T) {
-        @Suppress("UNCHECKED_CAST")
-        val enumClass = h.cls(t.getValue("enum")) as Class<out Enum<*>>
-        val group = enumClass.enumConstants!!.first { it.name == t.getValue("group") }
         var hooked = 0
-        for (d in list(t, "lookups")) {
+        var n = 0
+        while (t.containsKey("enum.$n")) {
+            hooked += installFor(h, t.getValue("enum.$n"), t.getValue("group"), list(t, "lookups.$n"))
+            n++
+        }
+        if (hooked == 0) error("no parameter lookup could be hooked")
+    }
+
+    private fun installFor(h: H, enumName: String, groupName: String, lookups: List<String>): Int {
+        @Suppress("UNCHECKED_CAST")
+        val enumClass = h.cls(enumName) as Class<out Enum<*>>
+        val group = enumClass.enumConstants!!.first { it.name == groupName }
+        var hooked = 0
+        for (d in lookups) {
             try {
                 val m = h.method(d)
                 // A forwarding class whose lookup is inherited from an abstract base: nothing to hook there.
@@ -81,13 +108,20 @@ object ParamGroups {
                     .filter { Modifier.isStatic(it.modifiers) && it.type == valueType }
                     .firstNotNullOfOrNull { f -> f.isAccessible = true; f.get(null) }
                     ?: error("no default instance in ${valueType.name}")
-                h.before(m) { if (it.args[0] === group) it.result = default }
+                val told = java.util.concurrent.atomic.AtomicBoolean()
+                h.before(m) {
+                    if (it.args[0] === group) {
+                        it.result = default
+                        if (told.compareAndSet(false, true)) Log.i("answered $groupName as unsent (${m.declaringClass.name}.${m.name})")
+                    }
+                }
                 hooked++
             } catch (e: Throwable) {
                 Log.e("parameter lookup $d could not be hooked", e)
             }
         }
-        if (hooked == 0) error("no parameter lookup could be hooked")
+        Log.i("$groupName: ${enumName}: $hooked lookups hooked")
+        return hooked
     }
 }
 
