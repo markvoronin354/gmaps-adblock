@@ -455,7 +455,68 @@ object BottomSearchBar : HookFeature {
         }
         val getTop = View::class.java.getDeclaredMethod("getTop")
         val getBottom = View::class.java.getDeclaredMethod("getBottom")
-        h.after(getTop) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
-        h.after(getBottom) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = 0 }
+        // As if the moved views were a line just under the status bar: the buttons at the top (Layers, the compass)
+        // stay below it instead of going off the top of the screen.
+        fun statusBar(v: View): Int {
+            val insets = v.rootWindowInsets ?: return 0
+            return insets.getInsets(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.displayCutout()).top
+        }
+        h.after(getTop) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = statusBar(p.thisObject as View) }
+        h.after(getBottom) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = statusBar(p.thisObject as View) }
+    }
+}
+
+/**
+ * Round map buttons: the locate button is drawn as the small round button the compass and the Layers button use,
+ * instead of Maps' large rounded square, as Morphe's Move search bar to the bottom patch does. Inside the locate
+ * button's composable, the call to the large button goes to the round one, with the compass' style.
+ */
+object RoundMapButtons : HookFeature {
+    override val key = "round_map_buttons"
+    private const val LOCATE_BUTTON_KEY = -1991534070
+    private const val COMPASS_BUTTON_KEY = -815733917
+
+    private fun range(code: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>, size: Int) =
+        code.withIndex().firstOrNull { (_, i) -> i.opcode == Opcode.INVOKE_STATIC_RANGE && Bytecode.method(i)?.parameterTypes?.size == size }
+
+    override fun resolve(r: R): T {
+        val compass = r.bridge.findMethod { matcher { usingNumbers(COMPASS_BUTTON_KEY); returnType("void"); paramCount(3) } }
+            .singleOrNull() ?: missing("compass button")
+        val compassCode = r.code.instructions(compass.descriptor) ?: missing("compass code")
+        val (roundIndex, roundCall) = range(compassCode, 12) ?: missing("the compass draws no round button")
+        val round = Bytecode.method(roundCall)!!
+        val styleOwnerPrefix = round.parameterTypes[3].toString().dropLast(2)
+        val style = compassCode.subList(0, roundIndex).mapNotNull { i ->
+            ((i as? ReferenceInstruction)?.reference as? FieldReference)?.takeIf { i.opcode == Opcode.SGET_OBJECT }
+        }.singleOrNull { it.type == it.definingClass && it.definingClass.startsWith(styleOwnerPrefix) } ?: missing("compass style")
+
+        val locate = r.bridge.findMethod { matcher { usingNumbers(LOCATE_BUTTON_KEY) } }.singleOrNull() ?: missing("locate button")
+        val locateCode = r.code.instructions(locate.descriptor) ?: missing("locate code")
+        val key = locateCode.indexOfFirst { (it as? com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction)?.wideLiteral == LOCATE_BUTTON_KEY.toLong() }
+        val large = range(locateCode.drop(maxOf(0, key)), 9)?.value?.let(Bytecode::method) ?: missing("the locate button draws no button")
+        val shared = mapOf(0 to 0, 1 to 1, 2 to 5, 5 to 8, 6 to 9)
+        if (shared.any { (l, s) -> large.parameterTypes[l].toString() != round.parameterTypes[s].toString() }) missing("button shapes changed")
+        return mapOf(
+            "locate" to locate.descriptor, "large" to Bytecode.descriptor(large), "round" to Bytecode.descriptor(round),
+            "style" to "${style.definingClass}->${style.name}:${style.type}",
+        )
+    }
+
+    override fun install(h: H, t: T) {
+        val locate = h.method(t.getValue("locate"))
+        val large = h.method(t.getValue("large"))
+        val round = h.method(t.getValue("round"))
+        val style = h.field(t.getValue("style"))
+        val inside = ThreadLocal<IntArray>()
+        fun depth() = inside.get() ?: IntArray(1).also(inside::set)
+        h.before(locate) { depth()[0]++ }
+        h.after(locate) { depth()[0]-- }
+        h.before(large) { p ->
+            if (depth()[0] <= 0) return@before
+            val a = p.args
+            // tap, modifier, flag, style, border, content, label, badge, logging, composer, and two bit masks.
+            round.invoke(null, a[0], a[1], false, style.get(null), null, a[2], null, null, a[5], a[6], 0x30c00, 0xd4)
+            p.result = null
+        }
     }
 }

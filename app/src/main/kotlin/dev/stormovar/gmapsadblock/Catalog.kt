@@ -187,6 +187,8 @@ object Catalog {
         FeatureInfo("morphe_start_waze_with_maps", "Start Waze with Maps",
             "Runs Waze in the background while Maps is open.", WAZE, default = false),
     ) + wazeKinds() + listOf(
+        FeatureInfo("round_map_buttons", "Round locate button",
+            "Draws the locate button as a small round button, like Layers and the compass.", APPEARANCE),
         FeatureInfo("remove_telemetry", "Remove telemetry",
             "Stops ad impression and click pings and turns Firebase Analytics off.", PRIVACY),
         FeatureInfo("driving_shortcut", "Driving mode shortcut",
@@ -267,6 +269,7 @@ object Catalog {
             k == "morphe_proxy_host" || k == "morphe_proxy_port" -> f.copy(group = "Proxy", parent = "morphe_proxy_on")
             k == "morphe_proxy_on" -> f.copy(group = "Proxy")
             k == "remove_telemetry" -> f.copy(group = "Telemetry")
+            k == "round_map_buttons" -> f.copy(group = "Map buttons")
             k == APPLE_LINKS -> f.copy(group = "Links")
             k == "driving_shortcut" -> f.copy(group = "Driving mode")
             k == "speeding_chime" -> f.copy(group = "Speeding chime")
