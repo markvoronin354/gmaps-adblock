@@ -1,0 +1,113 @@
+package dev.stormovar.gmapsadblock.hook
+
+import android.app.Application
+import android.content.Context
+import de.robv.android.xposed.IXposedHookLoadPackage
+import de.robv.android.xposed.IXposedHookZygoteInit
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XSharedPreferences
+import de.robv.android.xposed.XposedBridge
+import de.robv.android.xposed.XposedHelpers
+import de.robv.android.xposed.callbacks.XC_LoadPackage
+import dev.stormovar.gmapsadblock.BuildConfig
+import dev.stormovar.gmapsadblock.Catalog
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Entry point. Runs inside Google Maps' main process.
+ *
+ * Maps is obfuscated and its class names change with every release, so nothing is hooked by name.
+ * Once the app is attached, each feature finds its code with DexKit (from strings, enum names and
+ * resource ids that survive obfuscation). The result is cached per Maps version, and each feature
+ * is installed on its own, so one that no longer matches does not stop the others.
+ */
+class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
+
+    override fun initZygote(startupParam: IXposedHookZygoteInit.StartupParam) {
+        modulePath = startupParam.modulePath
+    }
+
+    override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
+        if (lpparam.packageName !in TARGET_PACKAGES) return
+        if (lpparam.processName != lpparam.packageName) return // only the main process
+        Log.i("loaded into ${lpparam.processName}")
+
+        val installed = AtomicBoolean()
+        XposedHelpers.findAndHookMethod(
+            Application::class.java, "attach", Context::class.java,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (!installed.compareAndSet(false, true)) return
+                    install(param.args[0] as Context, param.thisObject as Application, lpparam.classLoader)
+                }
+            },
+        )
+    }
+
+    private fun install(context: Context, app: Application, classLoader: ClassLoader) {
+        try {
+            val settings = Settings.load()
+            val targets = TargetCache.loadOrResolve(context, classLoader, modulePath)
+            val h = H(classLoader, context, app)
+            val active = mutableListOf<String>()
+            val skipped = mutableListOf<String>()
+            for (feature in Features.all) {
+                if (!settings.enabled(feature.key)) continue
+                val t = targets[feature.key]
+                if (t == null) {
+                    skipped += feature.key
+                    continue
+                }
+                try {
+                    feature.install(h, t)
+                    active += feature.key
+                } catch (e: Throwable) {
+                    Log.e("feature '${feature.key}' failed to install", e)
+                    skipped += feature.key
+                }
+            }
+            Log.i("filters active: $active")
+            if (skipped.isNotEmpty()) Log.i("not active on this Maps version: $skipped")
+        } catch (t: Throwable) {
+            Log.e("installation failed", t)
+        }
+    }
+
+    companion object {
+        val TARGET_PACKAGES = setOf(
+            Catalog.MAPS,
+            "app.morphe.android.maps", // Morphe-patched Maps, in case it is scoped too
+        )
+        var modulePath: String? = null
+    }
+}
+
+/** The switches from the settings app, read once per Maps launch. */
+class Settings private constructor(private val prefs: XSharedPreferences?) {
+    fun enabled(key: String): Boolean {
+        val default = Catalog.features.firstOrNull { it.key == key }?.default ?: true
+        return prefs?.getBoolean(key, default) ?: default
+    }
+
+    companion object {
+        fun load(): Settings {
+            val prefs = try {
+                XSharedPreferences(BuildConfig.APPLICATION_ID, Catalog.PREFS).also { it.reload() }
+            } catch (t: Throwable) {
+                Log.e("settings unreadable, using defaults", t)
+                null
+            }
+            if (prefs != null && !prefs.file.canRead()) Log.i("settings file not readable yet, using defaults")
+            return Settings(prefs)
+        }
+    }
+}
+
+object Log {
+    private const val TAG = "GMapsAdblock: "
+    fun i(msg: String) = XposedBridge.log(TAG + msg)
+    fun e(msg: String, t: Throwable? = null) {
+        XposedBridge.log(TAG + "ERROR " + msg)
+        if (t != null) XposedBridge.log(t)
+    }
+}

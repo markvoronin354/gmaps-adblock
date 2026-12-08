@@ -1,0 +1,162 @@
+package dev.stormovar.gmapsadblock.hook
+
+import android.app.Application
+import android.content.Context
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
+import dev.stormovar.gmapsadblock.BuildConfig
+import org.json.JSONObject
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.result.ClassData
+import org.luckypray.dexkit.wrap.DexField
+import org.luckypray.dexkit.wrap.DexMethod
+import java.lang.reflect.Field
+import java.lang.reflect.Member
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+
+/** Targets of one feature: names to descriptors (class names, method or field descriptors), cached as strings. */
+typealias T = Map<String, String>
+
+/** One feature: finds its code with DexKit, then hooks it. */
+interface HookFeature {
+    val key: String
+
+    /** Finds the feature's targets, or throws [Missing] if they are not in this Maps version. */
+    fun resolve(r: R): T
+
+    fun install(h: H, t: T)
+}
+
+class Missing(message: String) : Exception(message)
+
+fun missing(message: String): Nothing = throw Missing(message)
+
+/** What a feature has to find its targets: DexKit over Maps' code, Maps' class loader and resources. */
+class R(val bridge: DexKitBridge, val cl: ClassLoader, val context: Context) {
+    fun cls(name: String): Class<*> = cl.loadClass(name)
+    fun clsOrNull(name: String): Class<*>? = runCatching { cl.loadClass(name) }.getOrNull()
+
+    fun id(type: String, name: String): Int =
+        context.resources.getIdentifier(name, type, context.packageName).takeIf { it != 0 }
+            ?: missing("resource $type/$name not found")
+
+    /** Enum classes whose constants include all of [names]. */
+    fun enumsWith(vararg names: String): List<ClassData> = bridge.findClass {
+        matcher {
+            superClass("java.lang.Enum")
+            usingStrings(*names)
+        }
+    }.filter { c ->
+        val constants = clsOrNull(c.name)?.enumConstants?.map { (it as Enum<*>).name } ?: return@filter false
+        constants.containsAll(names.toList())
+    }
+
+    fun enumWith(vararg names: String): ClassData =
+        enumsWith(*names).singleOrNull() ?: missing("expected one enum with ${names.toList()}")
+
+    /** A protobuf-lite message: has a static field of its own type (its default instance). */
+    fun isProtoMessage(typeName: String): Boolean {
+        if (typeName.startsWith("java.") || !typeName.contains('.')) return false
+        val c = clsOrNull(typeName) ?: return false
+        return c.declaredFields.any { Modifier.isStatic(it.modifiers) && it.type == c }
+    }
+}
+
+/** What a feature has to hook: Maps' class loader and its application. */
+class H(val cl: ClassLoader, val context: Context, val app: Application) {
+    fun cls(name: String): Class<*> = cl.loadClass(name)
+
+    fun method(descriptor: String): Method =
+        DexMethod(descriptor).getMethodInstance(cl).apply { isAccessible = true }
+
+    fun field(descriptor: String): Field =
+        DexField(descriptor).getFieldInstance(cl).apply { isAccessible = true }
+
+    fun before(m: Member, block: (XC_MethodHook.MethodHookParam) -> Unit) {
+        XposedBridge.hookMethod(m, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) = guard(m) { block(param) }
+        })
+    }
+
+    fun after(m: Member, block: (XC_MethodHook.MethodHookParam) -> Unit) {
+        XposedBridge.hookMethod(m, object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) = guard(m) { block(param) }
+        })
+    }
+
+    private val reported = HashSet<Member>()
+
+    /** A hook that throws must never crash Maps: log once and let the method run as it would. */
+    private inline fun guard(m: Member, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            if (synchronized(reported) { reported.add(m) }) Log.e("hook on ${m.declaringClass.name}.${m.name} threw", t)
+        }
+    }
+}
+
+fun list(t: T, key: String): List<String> = t[key]?.split("|")?.filter { it.isNotEmpty() } ?: emptyList()
+fun joined(items: Collection<String>) = items.joinToString("|")
+
+/** Caches every feature's targets in Maps' own preferences, keyed by Maps' version and this module's version. */
+object TargetCache {
+    private const val PREFS = "gmaps_adblock_targets"
+
+    fun loadOrResolve(context: Context, classLoader: ClassLoader, modulePath: String?): Map<String, T> {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val key = "${info.longVersionCode}:${info.lastUpdateTime}:${BuildConfig.VERSION_CODE}"
+        Log.i("Maps ${info.versionName} (${info.longVersionCode}), module ${BuildConfig.VERSION_NAME}")
+
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("key", null) == key) {
+            decode(prefs.getString("targets", null))?.let {
+                Log.i("targets from cache")
+                return it
+            }
+        }
+
+        loadDexKit(modulePath)
+        val start = System.currentTimeMillis()
+        val result = LinkedHashMap<String, T>()
+        DexKitBridge.create(context.applicationInfo.sourceDir).use { bridge ->
+            val r = R(bridge, classLoader, context)
+            for (feature in Features.all) {
+                try {
+                    result[feature.key] = feature.resolve(r)
+                    Log.i("found '${feature.key}': ${result[feature.key]}")
+                } catch (e: Missing) {
+                    Log.i("not found '${feature.key}': ${e.message}")
+                } catch (e: Throwable) {
+                    Log.e("finding '${feature.key}' failed", e)
+                }
+            }
+        }
+        Log.i("resolved in ${System.currentTimeMillis() - start} ms")
+        prefs.edit().putString("key", key).putString("targets", encode(result)).apply()
+        return result
+    }
+
+    private fun encode(targets: Map<String, T>) = JSONObject().apply {
+        targets.forEach { (feature, t) -> put(feature, JSONObject(t)) }
+    }.toString()
+
+    private fun decode(text: String?): Map<String, T>? = runCatching {
+        val json = JSONObject(text ?: return null)
+        json.keys().asSequence().associateWith { feature ->
+            val t = json.getJSONObject(feature)
+            t.keys().asSequence().associateWith { t.getString(it) }
+        }
+    }.getOrNull()
+
+    private fun loadDexKit(modulePath: String?) {
+        try {
+            System.loadLibrary("dexkit")
+        } catch (e: UnsatisfiedLinkError) {
+            // Fall back to the library inside the module APK (stored uncompressed).
+            val path = modulePath ?: throw e
+            System.load("$path!/lib/arm64-v8a/libdexkit.so")
+        }
+    }
+}

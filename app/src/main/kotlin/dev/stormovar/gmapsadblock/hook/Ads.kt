@@ -1,0 +1,292 @@
+package dev.stormovar.gmapsadblock.hook
+
+import org.luckypray.dexkit.result.FieldUsingType
+import org.luckypray.dexkit.result.MethodData
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
+import java.lang.reflect.ParameterizedType
+
+object Features {
+    val all: List<HookFeature> = listOf(
+        PromotedPins, SponsoredResults, PlaceSheetAd,
+        AskMaps, OrderButtons, AddPlaceRows, BusinessRow, PromoPopups, ScreenshotShare, LocalVibe, MapsLogo,
+        VoiceButton, LensButton,
+        FollowPhoneTheme, HighRefreshRate,
+    )
+}
+
+/**
+ * Client parameter groups: the server turns features on with groups of parameters, looked up with
+ * `ClientParameters.get(Group) -> GroupValue`, Group being an enum that keeps its constant names.
+ * Answering a group as if the server had not sent it gives every reader, the Java side and the map
+ * renderer's copy alike, the group's default parameters, in which the feature is off.
+ */
+object ParamGroups {
+    fun resolve(r: R, group: String): T {
+        val enums = r.enumsWith(group)
+        for (e in enums) {
+            val takers = r.bridge.findMethod { matcher { paramTypes(e.name) } }
+                .filter { it.isMethod && r.isProtoMessage(it.returnTypeName) }
+            // The interface method and its implementations share name and return type.
+            val groups = takers.groupBy { it.name + "->" + it.returnTypeName }
+                .filterValues { g -> g.any { Modifier.isAbstract(it.modifiers) } }
+            val impls = groups.values.singleOrNull()?.filter { !Modifier.isAbstract(it.modifiers) } ?: continue
+            if (impls.isEmpty()) continue
+            return mapOf("enum" to e.name, "group" to group, "lookups" to joined(impls.map { it.descriptor }))
+        }
+        missing("no parameter lookup for $group among ${enums.map { it.name }}")
+    }
+
+    fun install(h: H, t: T) {
+        @Suppress("UNCHECKED_CAST")
+        val enumClass = h.cls(t.getValue("enum")) as Class<out Enum<*>>
+        val group = enumClass.enumConstants!!.first { it.name == t.getValue("group") }
+        for (d in list(t, "lookups")) {
+            val m = h.method(d)
+            val valueType = m.returnType
+            val default = valueType.declaredFields
+                .single { Modifier.isStatic(it.modifiers) && it.type == valueType }
+                .apply { isAccessible = true }
+                .get(null)
+            h.before(m) { if (it.args[0] === group) it.result = default }
+        }
+    }
+}
+
+object PromotedPins : HookFeature {
+    override val key = "promoted_pins"
+    override fun resolve(r: R) = ParamGroups.resolve(r, "PROMOTED_PLACES")
+    override fun install(h: H, t: T) = ParamGroups.install(h, t)
+}
+
+/**
+ * Search results are filtered where the list is built (SearchListViewModelImpl.createOrUpdateLayoutItems):
+ * a row is sponsored when the server marks it so (its logging params say visual element 239189), or when
+ * its place has an ad label (`getPlaceViewModel().getAdLabelType() != 1`).
+ */
+object SponsoredResults : HookFeature {
+    override val key = "sponsored_results"
+    private const val SPONSORED_ELEMENT = "dataElement=239189"
+    private const val AD_LABEL_TYPE_NONE = 1
+
+    override fun resolve(r: R): T {
+        val m = r.bridge.findMethod {
+            matcher { usingStrings("SearchListViewModelImpl.createOrUpdateLayoutItems") }
+        }.singleOrNull() ?: missing("createOrUpdateLayoutItems not found")
+        val fields = m.usingFields
+            .filter { it.usingType == FieldUsingType.Read }
+            .map { it.field }
+            .filter { it.typeName !in setOf("int", "boolean", "long", "float", "double") }
+            .map { it.descriptor }
+            .distinct()
+        val t = mutableMapOf("method" to m.descriptor, "fields" to joined(fields))
+        runCatching { labelCheck(r) }.onSuccess { t += it }
+            .onFailure { Log.i("sponsored results: no ad label check (${it.message})") }
+        return t
+    }
+
+    /** The getters of `placeResult.getPlaceViewModel().getAdLabelType()`, for place rows drawn by the app. */
+    private fun labelCheck(r: R): T {
+        val placeResult = r.bridge.findClass { matcher { usingStrings("SearchListPlaceTileLayout") } }
+            .mapNotNull { r.clsOrNull(it.name) }
+            .firstNotNullOfOrNull { c ->
+                (c.genericSuperclass as? ParameterizedType)?.actualTypeArguments?.firstOrNull() as? Class<*>
+            } ?: missing("SearchListPlaceTileLayout result type not found")
+        val supertypes = LinkedHashSet<String>()
+        fun collect(c: Class<*>) {
+            if (supertypes.add(c.name)) c.interfaces.forEach(::collect)
+        }
+        collect(placeResult)
+
+        val pairs = LinkedHashMap<String, Pair<MethodData, MethodData>>()
+        for (type in supertypes) {
+            val checks = r.bridge.findMethod {
+                matcher {
+                    addInvoke { declaredClass(type); paramCount(0) }
+                    addInvoke { returnType("int"); paramCount(0) }
+                    addInvoke("Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;")
+                }
+            }
+            for (check in checks) {
+                val invokes = check.invokes
+                for (i in 0 until invokes.size - 1) {
+                    val a = invokes[i]
+                    val b = invokes[i + 1]
+                    if (a.className in supertypes && a.paramCount == 0 &&
+                        b.className == a.returnTypeName && b.paramCount == 0 && b.returnTypeName == "int"
+                    ) pairs[a.descriptor + b.descriptor] = a to b
+                }
+            }
+        }
+        val pair = pairs.values.singleOrNull() ?: missing("expected one ad label check, found ${pairs.keys}")
+        return mapOf("placeViewModel" to pair.first.descriptor, "adLabelType" to pair.second.descriptor)
+    }
+
+    override fun install(h: H, t: T) {
+        val m = h.method(t.getValue("method"))
+        val fields = list(t, "fields").mapNotNull { runCatching { h.field(it) }.getOrNull() }
+        val placeViewModel = t["placeViewModel"]?.let(h::method)
+        val adLabelType = t["adLabelType"]?.let(h::method)
+
+        fun isSponsored(item: Any?): Boolean {
+            if (item == null) return false
+            try {
+                if (placeViewModel != null && adLabelType != null && placeViewModel.declaringClass.isInstance(item)) {
+                    val vm = placeViewModel.invoke(item)
+                    if (vm != null && adLabelType.invoke(vm) as Int != AD_LABEL_TYPE_NONE) return true
+                }
+                val text = item.toString()
+                val i = text.indexOf(SPONSORED_ELEMENT)
+                if (i < 0) return false
+                val end = i + SPONSORED_ELEMENT.length
+                return end >= text.length || !text[end].isDigit()
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+
+        h.before(m) { param ->
+            val types = m.parameterTypes
+            for (i in param.args.indices) {
+                val list = param.args[i] as? List<*> ?: continue
+                Lists.without(list, types[i], ::isSponsored)?.let { param.args[i] = it }
+            }
+            val owners = listOfNotNull(param.thisObject) + param.args.filterNotNull()
+            for (f in fields) {
+                val owner = if (Modifier.isStatic(f.modifiers)) null
+                else owners.firstOrNull { f.declaringClass.isInstance(it) } ?: continue
+                val list = runCatching { f.get(owner) }.getOrNull() as? List<*> ?: continue
+                Lists.without(list, f.type, ::isSponsored)?.let { if (it !== list) runCatching { f.set(owner, it) } }
+            }
+        }
+    }
+}
+
+object Lists {
+    /** A copy of [list] without the items [drop] matches, of a type that fits [declared], or null if none match. */
+    fun without(list: List<*>, declared: Class<*>, drop: (Any?) -> Boolean): List<*>? {
+        if (list.none(drop)) return null
+        val kept = list.filterNot(drop)
+        if (declared.isAssignableFrom(ArrayList::class.java)) return ArrayList(kept)
+        // An immutable list type (Guava's ImmutableList, obfuscated): use its static copyOf(Collection).
+        val copyOf = declared.declaredMethods.firstOrNull { m ->
+            Modifier.isStatic(m.modifiers) && m.parameterTypes.size == 1 &&
+                m.parameterTypes[0] == Collection::class.java && declared.isAssignableFrom(m.returnType)
+        } ?: return null
+        copyOf.isAccessible = true
+        return copyOf.invoke(null, kept) as? List<*>
+    }
+}
+
+/**
+ * The place sheet's "Sponsored · By <advertiser>" line is drawn by the class that uses the resource
+ * ABOUT_THIS_AD_CONTENT_DESCRIPTION, from a String its callers get from one getter on the place. Without
+ * an advertiser the line and its "About this ad" menu are left out.
+ */
+object PlaceSheetAd : HookFeature {
+    override val key = "place_sheet_ad"
+
+    override fun resolve(r: R): T {
+        val id = r.id("string", "ABOUT_THIS_AD_CONTENT_DESCRIPTION")
+        val adClasses = r.bridge.findMethod { matcher { usingNumbers(id) } }.map { it.className }.toSet()
+        val headers = adClasses.flatMap { cls ->
+            r.bridge.findMethod {
+                matcher {
+                    declaredClass(cls)
+                    modifiers(Modifier.STATIC)
+                }
+            }.filter { "java.lang.String" in it.paramTypeNames }
+        }
+        val getters = LinkedHashSet<String>()
+        for (header in headers) {
+            for (caller in header.callers) {
+                val invokes = caller.invokes
+                val at = invokes.indexOfFirst { it.descriptor == header.descriptor }
+                if (at <= 0) continue
+                val getter = invokes.subList(0, at).lastOrNull {
+                    it.isMethod && it.paramCount == 0 && it.returnTypeName == "java.lang.String" &&
+                        !it.className.startsWith("java.") && !it.className.startsWith("android.") &&
+                        !Modifier.isStatic(it.modifiers) && r.clsOrNull(it.className)?.isInterface == false
+                } ?: continue
+                getters += getter.descriptor
+            }
+        }
+        val getter = getters.singleOrNull() ?: missing("expected one advertiser getter, found $getters")
+        return mapOf("getter" to getter)
+    }
+
+    override fun install(h: H, t: T) {
+        h.after(h.method(t.getValue("getter"))) { if (it.result != null) it.result = null }
+    }
+}
+
+/**
+ * The place sheet's actions (its row of chips, the bar at the bottom of an expanded sheet) are added one by
+ * one with `(action, type, ?, boolean) -> void`, the type an enum that keeps its names (ASK_MAPS, ORDER_FOOD, ...).
+ */
+object PlaceActionAdder {
+    fun resolve(r: R): T {
+        val type = r.enumWith("ASK_MAPS", "XUIKIT_COMMAND", "START_NAVIGATION")
+        val adders = r.bridge.findMethod {
+            matcher {
+                returnType("void")
+                paramCount(4)
+            }
+        }.filter { it.paramTypeNames[1] == type.name && it.paramTypeNames[3] == "boolean" && !Modifier.isAbstract(it.modifiers) }
+        val adder = adders.singleOrNull() ?: missing("expected one place action adder, found ${adders.size}")
+        return mapOf("adder" to adder.descriptor)
+    }
+
+    fun hideTypes(h: H, t: T, vararg names: String) {
+        h.before(h.method(t.getValue("adder"))) { param ->
+            val type = param.args[1] as? Enum<*> ?: return@before
+            if (type.name in names) param.result = null
+        }
+    }
+}
+
+/**
+ * Ask Maps, Maps' Gemini chat. Maps' own entry points (such as "Still looking? Ask Maps" under search
+ * results) are turned on by the ASKMAPS parameter group, answered as unsent; the place sheet's Ask action
+ * is left out by its type.
+ */
+object AskMaps : HookFeature {
+    override val key = "ask_maps"
+
+    override fun resolve(r: R): T {
+        val t = mutableMapOf<String, String>()
+        runCatching { ParamGroups.resolve(r, "ASKMAPS") }.onSuccess { g -> g.forEach { (k, v) -> t["p.$k"] = v } }
+            .onFailure { Log.i("ask maps: no ASKMAPS group (${it.message})") }
+        runCatching { PlaceActionAdder.resolve(r) }.onSuccess { t += it }
+            .onFailure { Log.i("ask maps: no place action adder (${it.message})") }
+        if (t.isEmpty()) missing("neither the ASKMAPS group nor the place action adder found")
+        return t
+    }
+
+    override fun install(h: H, t: T) {
+        val group = t.filterKeys { it.startsWith("p.") }.mapKeys { it.key.removePrefix("p.") }
+        if (group.isNotEmpty()) ParamGroups.install(h, group)
+        if ("adder" in t) PlaceActionAdder.hideTypes(h, t, "ASK_MAPS")
+    }
+}
+
+object OrderButtons : HookFeature {
+    override val key = "order_buttons"
+    override fun resolve(r: R) = PlaceActionAdder.resolve(r)
+    override fun install(h: H, t: T) = PlaceActionAdder.hideTypes(h, t, "ORDER_FOOD", "ORDER_ON_ASSISTANT")
+}
+
+/** Reflection helper: a field of [owner]'s class (or a superclass) by descriptor-free lookup of its type. */
+internal fun fieldsOfType(c: Class<*>, type: Class<*>): List<Field> {
+    val out = mutableListOf<Field>()
+    var k: Class<*>? = c
+    while (k != null && k != Any::class.java) {
+        k.declaredFields.filterTo(out) { !Modifier.isStatic(it.modifiers) && type.isAssignableFrom(it.type) }
+        k = k.superclass
+    }
+    out.forEach { it.isAccessible = true }
+    return out
+}
+
+internal fun Method.isZeroArg() = parameterTypes.isEmpty()

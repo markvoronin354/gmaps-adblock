@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Maps Adblock</string>
-    <string name="xposed_description">Removes promoted pins, sponsored search results and place-sheet ads from Google Maps.</string>
+    <string name="xposed_description">Removes ads and clutter from Google Maps: promoted pins, sponsored results, Ask Maps, promo popups and more. Each feature has a switch in the app.</string>
 </resources>
