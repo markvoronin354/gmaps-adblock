@@ -35,6 +35,31 @@ object ParamGroups {
             if (impls.isEmpty()) continue
             return mapOf("enum" to e.name, "group" to group, "lookups" to joined(impls.map { it.descriptor }))
         }
+        // Every reader of a group loads its constant and passes it straight to the lookup.
+        for (e in enums) {
+            val enumClass = r.clsOrNull(e.name) ?: continue
+            val constant = enumClass.enumConstants?.firstOrNull { (it as Enum<*>).name == group } ?: continue
+            val field = enumClass.declaredFields.firstOrNull { f ->
+                Modifier.isStatic(f.modifiers) && f.type == enumClass && runCatching { f.isAccessible = true; f.get(null) }.getOrNull() === constant
+            } ?: continue
+            val fieldDescriptor = "L${e.name.replace('.', '/')};->${field.name}:L${e.name.replace('.', '/')};"
+            val readers = r.bridge.findMethod { matcher { addUsingField(fieldDescriptor) } }
+            val gets = readers.flatMap { it.invokes }.filter {
+                it.isMethod && it.paramTypeNames == listOf(e.name) && r.isProtoMessage(it.returnTypeName)
+            }.distinctBy { it.descriptor }
+            val get = gets.groupingBy { it.name + "->" + it.returnTypeName }.eachCount().maxByOrNull { it.value }?.key
+                ?: continue
+            val (name, returnType) = get.split("->")
+            val impls = r.bridge.findMethod {
+                matcher {
+                    name(name)
+                    paramTypes(e.name)
+                    returnType(returnType)
+                }
+            }.filter { !Modifier.isAbstract(it.modifiers) }
+            if (impls.isEmpty()) continue
+            return mapOf("enum" to e.name, "group" to group, "lookups" to joined(impls.map { it.descriptor }))
+        }
         missing("no parameter lookup for $group among ${enums.map { it.name }}")
     }
 
@@ -113,7 +138,7 @@ object SponsoredResults : HookFeature {
                 for (i in 0 until invokes.size - 1) {
                     val a = invokes[i]
                     val b = invokes[i + 1]
-                    if (a.className in supertypes && a.paramCount == 0 &&
+                    if (a.className in supertypes && a.paramCount == 0 && !isPlatformOrPrimitive(a.returnTypeName) &&
                         b.className == a.returnTypeName && b.paramCount == 0 && b.returnTypeName == "int"
                     ) pairs[a.descriptor + b.descriptor] = a to b
                 }
@@ -198,7 +223,7 @@ object PlaceSheetAd : HookFeature {
                 }
             }.filter { "java.lang.String" in it.paramTypeNames }
         }
-        val getters = LinkedHashSet<String>()
+        val getters = mutableListOf<String>()
         for (header in headers) {
             for (caller in header.callers) {
                 val invokes = caller.invokes
@@ -206,13 +231,17 @@ object PlaceSheetAd : HookFeature {
                 if (at <= 0) continue
                 val getter = invokes.subList(0, at).lastOrNull {
                     it.isMethod && it.paramCount == 0 && it.returnTypeName == "java.lang.String" &&
-                        !it.className.startsWith("java.") && !it.className.startsWith("android.") &&
-                        !Modifier.isStatic(it.modifiers) && r.clsOrNull(it.className)?.isInterface == false
+                        !isPlatformOrPrimitive(it.className) && it.name != "name" && it.name != "toString" &&
+                        !Modifier.isStatic(it.modifiers) &&
+                        r.clsOrNull(it.className)?.let { c -> !c.isInterface && !c.isEnum } == true
                 } ?: continue
                 getters += getter.descriptor
             }
         }
-        val getter = getters.singleOrNull() ?: missing("expected one advertiser getter, found $getters")
+        // The place's getter is read by both the place sheet and its overview's copy of the header.
+        val counts = getters.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+        val getter = counts.firstOrNull()?.takeIf { it.value >= 2 && (counts.size == 1 || counts[1].value < it.value) }?.key
+            ?: missing("expected one advertiser getter, found $counts")
         return mapOf("getter" to getter)
     }
 

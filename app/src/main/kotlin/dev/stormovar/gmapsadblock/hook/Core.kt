@@ -57,7 +57,7 @@ class R(val bridge: DexKitBridge, val cl: ClassLoader, val context: Context) {
 
     /** A protobuf-lite message: has a static field of its own type (its default instance). */
     fun isProtoMessage(typeName: String): Boolean {
-        if (typeName.startsWith("java.") || !typeName.contains('.')) return false
+        if (isPlatformOrPrimitive(typeName)) return false
         val c = clsOrNull(typeName) ?: return false
         return c.declaredFields.any { Modifier.isStatic(it.modifiers) && it.type == c }
     }
@@ -96,6 +96,11 @@ class H(val cl: ClassLoader, val context: Context, val app: Application) {
         }
     }
 }
+
+/** Maps' obfuscated classes have no package, so "not java.*, android.* or a primitive" is how to tell them. */
+fun isPlatformOrPrimitive(typeName: String): Boolean =
+    typeName.startsWith("java.") || typeName.startsWith("android.") || typeName.startsWith("kotlin.") ||
+        typeName.endsWith("[]") || typeName in setOf("void", "boolean", "byte", "char", "short", "int", "long", "float", "double")
 
 fun list(t: T, key: String): List<String> = t[key]?.split("|")?.filter { it.isNotEmpty() } ?: emptyList()
 fun joined(items: Collection<String>) = items.joinToString("|")

@@ -60,7 +60,7 @@ object BusinessRow : HookFeature {
         val headers = r.bridge.findClass { matcher { usingStrings("GeospatialContent") } }
         val getters = headers.flatMap { c ->
             c.methods.filter { m ->
-                m.isMethod && m.paramCount == 0 && !m.returnTypeName.startsWith("java.") && m.returnTypeName.contains('.') &&
+                m.isMethod && m.paramCount == 0 && !isPlatformOrPrimitive(m.returnTypeName) &&
                     m.opNames.filter { !it.startsWith("return") && !it.startsWith("goto") } == SHAPE
             }
         }
