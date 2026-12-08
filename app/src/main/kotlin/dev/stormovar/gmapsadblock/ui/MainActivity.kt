@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -76,6 +77,36 @@ class MainActivity : ComponentActivity() {
             context.getSharedPreferences(Catalog.PREFS, Context.MODE_PRIVATE) to false
         }
 
+        /**
+         * Collects the module's log lines with root, from Vector's/LSPosed's module log files and logcat,
+         * and opens the share sheet with them.
+         */
+        fun shareLog(context: Context) {
+            Thread {
+                val script = "{ cat /data/adb/lspd/log/modules*.log /data/adb/vector/log/modules*.log " +
+                    "/data/adb/*/log/modules*.log 2>/dev/null; logcat -d -v time 2>/dev/null; } | grep GMapsAdblock"
+                val text = runCatching {
+                    val p = Runtime.getRuntime().exec(arrayOf("su", "-c", script))
+                    val out = p.inputStream.bufferedReader().readLines()
+                    p.waitFor()
+                    out.distinct().takeLast(400).joinToString("\n")
+                }.getOrNull()
+                android.os.Handler(context.mainLooper).post {
+                    when {
+                        text == null -> Toast.makeText(context, "Couldn't get root to read the log.", Toast.LENGTH_LONG).show()
+                        text.isBlank() -> Toast.makeText(context, "No GMapsAdblock lines yet. Open Maps first.", Toast.LENGTH_LONG).show()
+                        else -> {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Maps Adblock log")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                            context.startActivity(android.content.Intent.createChooser(send, "Share log"))
+                        }
+                    }
+                }
+            }.start()
+        }
+
         fun restartMaps(context: Context) {
             Thread {
                 val ok = runCatching {
@@ -114,7 +145,11 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(title = { Text("Maps Adblock") }, scrollBehavior = scroll)
+            LargeTopAppBar(
+                title = { Text("Maps Adblock") },
+                actions = { TextButton(onClick = { MainActivity.shareLog(context) }) { Text("Share log") } },
+                scrollBehavior = scroll,
+            )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = onApply) { Text("Apply and restart Maps") }
