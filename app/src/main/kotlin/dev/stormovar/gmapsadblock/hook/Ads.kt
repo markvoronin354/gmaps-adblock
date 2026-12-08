@@ -224,8 +224,8 @@ object SponsoredResults : HookFeature {
     override fun install(h: H, t: T) {
         val m = h.method(t.getValue("method"))
         val fields = list(t, "fields").mapNotNull { runCatching { h.field(it) }.getOrNull() }
-        val placeViewModel = t["placeViewModel"]?.let(h::method)
-        val adLabelType = t["adLabelType"]?.let(h::method)
+        val placeViewModel = t["placeViewModel"]?.let { d -> runCatching { h.method(d) }.onFailure { Log.e("sponsored results: ad label", it) }.getOrNull() }
+        val adLabelType = t["adLabelType"]?.let { d -> runCatching { h.method(d) }.onFailure { Log.e("sponsored results: ad label", it) }.getOrNull() }
 
         fun isSponsored(item: Any?): Boolean {
             if (item == null) return false

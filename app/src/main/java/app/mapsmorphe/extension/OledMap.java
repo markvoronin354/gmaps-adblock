@@ -224,9 +224,11 @@ public final class OledMap {
     }
 
     public static synchronized void register(Context context) {
-        if (registered || !(context.getApplicationContext() instanceof Application)) return;
+        // Called from Application.attach, before getApplicationContext() is set: the Application itself counts.
+        Context appContext = context instanceof Application ? context : context.getApplicationContext();
+        if (registered || !(appContext instanceof Application)) return;
         registered = true;
-        ((Application) context.getApplicationContext()).registerActivityLifecycleCallbacks(
+        ((Application) appContext).registerActivityLifecycleCallbacks(
                 new Application.ActivityLifecycleCallbacks() {
                     @Override
                     public void onActivityResumed(Activity activity) {

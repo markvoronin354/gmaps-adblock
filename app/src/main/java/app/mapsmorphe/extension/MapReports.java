@@ -224,9 +224,11 @@ public final class MapReports {
     // ---- The button ---------------------------------------------------------------------------------------------
 
     public static synchronized void register(Context context) {
-        if (registered || !(context.getApplicationContext() instanceof Application)) return;
+        // Called from Application.attach, before getApplicationContext() is set: the Application itself counts.
+        Context appContext = context instanceof Application ? context : context.getApplicationContext();
+        if (registered || !(appContext instanceof Application)) return;
         registered = true;
-        ((Application) context.getApplicationContext()).registerActivityLifecycleCallbacks(
+        ((Application) appContext).registerActivityLifecycleCallbacks(
                 new Application.ActivityLifecycleCallbacks() {
                     @Override
                     public void onActivityResumed(Activity activity) {
@@ -323,7 +325,8 @@ public final class MapReports {
         // are 40dp.
         int space = SearchBarPosition.SPACING_DP;
         int locateBottom = bottom - dp(activity, space);
-        int top = locateBottom - dp(activity, 40 + space + 40 + space + 40);
+        // Stock Maps keeps the Layers button at the top (the module can't move it down): right above the locate button.
+        int top = locateBottom - dp(activity, 40 + space + 40);
         if (SearchBarPosition.compassVisible()) top -= dp(activity, 40 + space);
         int left = controls.getWidth() - dp(activity, space) - dp(activity, 40);
 

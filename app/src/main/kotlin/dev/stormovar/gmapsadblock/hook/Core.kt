@@ -8,8 +8,6 @@ import dev.stormovar.gmapsadblock.BuildConfig
 import org.json.JSONObject
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.ClassData
-import org.luckypray.dexkit.wrap.DexField
-import org.luckypray.dexkit.wrap.DexMethod
 import java.lang.reflect.Field
 import java.lang.reflect.Member
 import java.lang.reflect.Method
@@ -74,15 +72,20 @@ class H(val cl: ClassLoader, val context: Context, val app: Application) {
     fun method(descriptor: String): Method {
         val (owner, name, params, ret) = parse(descriptor)
         val c = type(owner)
-        val p = params.map(::type)
-        val r = type(ret)
-        var k: Class<*>? = c
-        while (k != null) {
-            k.declaredMethods.firstOrNull { it.name == name && it.returnType == r && it.parameterTypes.toList() == p }
-                ?.let { return it.apply { isAccessible = true } }
-            k = k.superclass
+        // Compared by descriptor, not by Class: a type can come from another of Maps' class loaders.
+        fun matches(m: Method) = m.name == name && desc(m.returnType) == ret && m.parameterTypes.map(::desc) == params
+        val seen = HashSet<Class<*>>()
+        val queue = ArrayDeque<Class<*>>().apply { add(c) }
+        while (queue.isNotEmpty()) {
+            val k = queue.removeFirst()
+            if (!seen.add(k)) continue
+            k.declaredMethods.firstOrNull(::matches)?.let { return it.apply { isAccessible = true } }
+            k.superclass?.let(queue::add)
+            queue.addAll(k.interfaces)
         }
-        return DexMethod(descriptor).getMethodInstance(cl).apply { isAccessible = true }
+        // Never DexKit here: its lookup needs a native library that only loads during a scan.
+        val near = seen.flatMap { k -> k.declaredMethods.filter { it.name == name }.map { "${k.name}.${it.name}(${it.parameterTypes.joinToString { p -> p.name }})${it.returnType.name}" } }
+        throw NoSuchMethodException("$descriptor not found by reflection; same name: $near")
     }
 
     /** A method or constructor from its descriptor. */
@@ -98,10 +101,20 @@ class H(val cl: ClassLoader, val context: Context, val app: Application) {
         val t = type(descriptor.substringAfterLast(":"))
         var k: Class<*>? = type(owner)
         while (k != null) {
-            k.declaredFields.firstOrNull { it.name == name && it.type == t }?.let { return it.apply { isAccessible = true } }
+            k.declaredFields.firstOrNull { it.name == name && desc(it.type) == desc(t) }?.let { return it.apply { isAccessible = true } }
             k = k.superclass
         }
-        return DexField(descriptor).getFieldInstance(cl).apply { isAccessible = true }
+        throw NoSuchFieldException("$descriptor not found by reflection")
+    }
+
+    private fun desc(c: Class<*>): String = when {
+        c.isPrimitive -> when (c) {
+            Void.TYPE -> "V"; java.lang.Boolean.TYPE -> "Z"; java.lang.Byte.TYPE -> "B"; Character.TYPE -> "C"
+            java.lang.Short.TYPE -> "S"; Integer.TYPE -> "I"; java.lang.Long.TYPE -> "J"; java.lang.Float.TYPE -> "F"
+            else -> "D"
+        }
+        c.isArray -> c.name.replace('.', '/')
+        else -> "L" + c.name.replace('.', '/') + ";"
     }
 
     private data class Sig(val owner: String, val name: String, val params: List<String>, val ret: String)

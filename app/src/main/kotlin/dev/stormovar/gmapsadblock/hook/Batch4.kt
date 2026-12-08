@@ -320,9 +320,9 @@ object AvoidFlock : HookFeature {
         } ?: missing("request body's waypoint list")
 
         // The controller, its record factory (an OPTIONS_CHANGED, type 3, record for a session key) and its key.
-        val issue = r.bridge.findMethod {
-            matcher { returnType("void"); paramCount(1); usingStrings("RequestTriggeringControllerImpl.issueDirectionsRequest") }
-        }.singleOrNull() ?: missing("issueDirectionsRequest")
+        val traced = r.bridge.findMethod { matcher { usingStrings("RequestTriggeringControllerImpl.issueDirectionsRequest") } }
+        val issue = traced.filter { it.returnTypeName == "void" && it.paramCount == 1 && !it.paramTypeNames[0].startsWith("java.") }
+            .singleOrNull() ?: missing("issueDirectionsRequest: ${traced.map { it.descriptor }}")
         val controller = d4(issue.className)
         val record = d4(issue.paramTypeNames.single())
         val controllerDef = r.code.classDef(controller) ?: missing("controller code")

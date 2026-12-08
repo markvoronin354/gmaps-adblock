@@ -446,12 +446,16 @@ public final class SearchBarPosition {
         // Maps lays the buttons out above its lowest point: they move by as much as that point is to.
         move(controls, buttonsBottom - mapsBottom);
         // The compass moves up into the space the search box left.
+        // In stock Maps it sits right below the search box, which is out of the way here: it would go up into the
+        // status bar, so it is kept just below the status bar and the camera cutout.
         if (compass != null) {
             int[] location = new int[2];
-            screen.getLocationInWindow(location);
-            int top = activity.getWindow().getDecorView().getRootWindowInsets().getStableInsetTop();
-            int target = top + gap - location[1];
-            move(compass, Math.min(0, target - naturalTop(compass)));
+            compass.getLocationInWindow(location);
+            int naturalWindowTop = location[1] - (compass.getTop() - naturalTop(compass));
+            android.view.WindowInsets insets = activity.getWindow().getDecorView().getRootWindowInsets();
+            int top = insets == null ? 0 : insets.getInsets(android.view.WindowInsets.Type.statusBars()
+                    | android.view.WindowInsets.Type.displayCutout()).top;
+            move(compass, top + gap - naturalWindowTop);
         }
     }
 
