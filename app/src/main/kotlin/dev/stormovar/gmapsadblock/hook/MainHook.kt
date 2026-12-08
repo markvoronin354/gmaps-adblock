@@ -47,6 +47,13 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
     private fun install(context: Context, app: Application, classLoader: ClassLoader) {
         try {
             val settings = Settings.load()
+            // The ported Morphe code reads its switches through MorpheSettings: hand it this module's.
+            try {
+                app.mapsmorphe.extension.MorpheSettings.module = settings.all()
+                app.mapsmorphe.extension.MorpheSettings.setContext(app)
+            } catch (t: Throwable) {
+                Log.e("Morphe settings bridge failed", t)
+            }
             val targets = TargetCache.loadOrResolve(context, classLoader, modulePath)
             val h = H(classLoader, context, app)
             val active = mutableListOf<String>()
@@ -87,6 +94,14 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
     fun enabled(key: String): Boolean {
         val default = Catalog.features.firstOrNull { it.key == key }?.default ?: true
         return prefs?.getBoolean(key, default) ?: default
+    }
+
+    /** Every switch, with the catalog's defaults for those never changed in the settings app. */
+    fun all(): Map<String, Any?> {
+        val map = LinkedHashMap<String, Any?>()
+        for (f in Catalog.features) map[f.key] = f.default
+        prefs?.all?.let { map.putAll(it) }
+        return map
     }
 
     companion object {

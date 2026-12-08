@@ -13,6 +13,7 @@ object Features {
         AskMaps, OrderButtons, AddPlaceRows, BusinessRow, PromoPopups, ScreenshotShare, LocalVibe, MapsLogo,
         VoiceButton, LensButton,
         FollowPhoneTheme, HighRefreshRate,
+        ThemeSync, SearchBoxClear, KeepAccountSheet, ProfileMenu, NavigationBar,
     )
 }
 
@@ -71,6 +72,8 @@ object ParamGroups {
         for (d in list(t, "lookups")) {
             try {
                 val m = h.method(d)
+                // A forwarding class whose lookup is inherited from an abstract base: nothing to hook there.
+                if (Modifier.isAbstract(m.modifiers)) continue
                 val valueType = m.returnType
                 // The message's default instance: its static field of its own type (the first one set, if R8 left several).
                 val default = valueType.declaredFields

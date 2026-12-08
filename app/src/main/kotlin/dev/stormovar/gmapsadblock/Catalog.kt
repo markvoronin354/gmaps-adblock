@@ -20,6 +20,8 @@ object Catalog {
     const val CLUTTER = "Popups and clutter"
     const val SEARCH = "Search bar"
     const val DISPLAY = "Display"
+    const val PROFILE = "Profile popup"
+    const val TABS = "Bottom navigation bar"
 
     val features = listOf(
         FeatureInfo("promoted_pins", "Hide promoted pins",
@@ -58,7 +60,36 @@ object Catalog {
         FeatureInfo("high_refresh_rate", "Highest refresh rate",
             "Asks for the screen's fastest refresh rate, such as 120 Hz, instead of Maps' 60 Hz.",
             DISPLAY, default = false),
+        FeatureInfo("morphe_match_navigation_theme", "Match navigation to app theme",
+            "Changing Maps' theme also sets navigation's day or night colors.", DISPLAY),
+        FeatureInfo("search_box_clear", "Search box clear button only while typing",
+            "Over search results and places, whose sheet has its own ✕, the search box leaves its ✕ out.", SEARCH),
+        FeatureInfo("morphe_keep_account_sheet_open", "Keep account sheet open",
+            "Returning from Settings leaves the account sheet open instead of dropping back to the map.", CLUTTER),
+
+        FeatureInfo("profile_popup", "Customize profile popup",
+            "Hides the parts of the popup from your profile picture that are switched off below.", PROFILE),
+    ) + profileParts() + listOf(
+        FeatureInfo("navigation_bar", "Customize navigation bar",
+            "Applies the switches below to the bar with Explore, You and Contribute.", TABS),
+        FeatureInfo("morphe_show_navigation_bar", "Show the navigation bar",
+            "Off: the map runs to the bottom of the screen.", TABS, default = false),
+        FeatureInfo("morphe_show_explore_tab", "Explore tab", "", TABS),
+        FeatureInfo("morphe_show_you_tab", "You tab", "Saved lists live here.", TABS),
+        FeatureInfo("morphe_show_contribute_tab", "Contribute tab", "", TABS),
+        FeatureInfo("morphe_show_search_tab", "Search tab", "An extra tab that opens the search box.", TABS, default = false),
+        FeatureInfo("morphe_show_tab_labels", "Tab labels", "Off: larger icons without names.", TABS),
     )
+
+    private fun profileParts() = listOf(
+        "email" to "Email address", "avatar" to "Profile picture", "greeting" to "Greeting",
+        "manage_account" to "Manage your Google Account", "switch_account" to "Switch account",
+        "incognito" to "Incognito mode", "profile" to "Your profile", "timeline" to "Your Timeline",
+        "location_sharing" to "Location sharing", "offline_maps" to "Offline maps", "add_business" to "Add your business",
+        "your_data" to "Your data in Maps", "personalization" to "Personalization",
+        "connected_content" to "Connected Content Apps", "help" to "Help & feedback",
+        "more_from_app" to "\"More from this app\" heading", "privacy_policy" to "Privacy Policy", "terms" to "Terms of Service",
+    ).map { (id, title) -> FeatureInfo("morphe_show_profile:$id", title, "", PROFILE) }
 
     val categories get() = features.map { it.category }.distinct()
 }
