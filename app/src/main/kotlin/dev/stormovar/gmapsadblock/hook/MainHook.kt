@@ -1,5 +1,6 @@
 package dev.stormovar.gmapsadblock.hook
 
+import app.mapsmorphe.extension.MorpheSettings
 import android.app.Application
 import android.content.Context
 import de.robv.android.xposed.IXposedHookLoadPackage
@@ -49,8 +50,8 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
             val settings = Settings.load()
             // The ported Morphe code reads its switches through MorpheSettings: hand it this module's.
             try {
-                app.mapsmorphe.extension.MorpheSettings.module = settings.all()
-                app.mapsmorphe.extension.MorpheSettings.setContext(app)
+                MorpheSettings.module = settings.all()
+                MorpheSettings.setContext(app)
             } catch (t: Throwable) {
                 Log.e("Morphe settings bridge failed", t)
             }

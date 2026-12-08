@@ -1,5 +1,6 @@
 package dev.stormovar.gmapsadblock.hook
 
+import app.mapsmorphe.extension.MorpheSettings
 import android.app.Activity
 import android.app.Application
 import android.os.Build
@@ -332,7 +333,7 @@ object FollowPhoneTheme : HookFeature {
     override fun install(h: H, t: T) {
         val theme = h.cls(t.getValue("theme"))
         val follow = theme.enumConstants!!.first { (it as Enum<*>).name == "FOLLOW_SYSTEM" }
-        app.mapsmorphe.extension.MorpheSettings.markPatched("FollowPhoneTheme")
+        MorpheSettings.markPatched("FollowPhoneTheme")
         for (d in list(t, "reads")) {
             h.before(h.method(d)) { param ->
                 val n = param.args.size
