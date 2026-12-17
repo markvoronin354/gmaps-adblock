@@ -1,6 +1,7 @@
 package dev.stormovar.gmapsadblock.hook
 
 import app.mapsmorphe.extension.MorpheSettings
+import app.mapsmorphe.extension.NavRefreshRate as XNavRefreshRate
 import android.app.Activity
 import android.app.Application
 import android.os.Build
@@ -397,6 +398,8 @@ object HighRefreshRate : HookFeature {
 
     private fun apply(activity: Activity) {
         try {
+            // Navigation has its own rate (Own refresh rate in navigation), which this stays out of.
+            if (XNavRefreshRate.active(activity)) return
             val best = fastest(activity.display) ?: return
             val window = activity.window
             val attributes = window.attributes

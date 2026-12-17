@@ -12,6 +12,7 @@ import java.io.Serializable
 import java.lang.reflect.Modifier
 import app.mapsmorphe.extension.NavigationSpeed as XNavigationSpeed
 import app.mapsmorphe.extension.NavGeminiButton as XNavGeminiButton
+import app.mapsmorphe.extension.NavRefreshRate as XNavRefreshRate
 import app.mapsmorphe.extension.NavigationButtons as XNavigationButtons
 import app.mapsmorphe.extension.PowerSavingMode as XPowerSavingMode
 import app.mapsmorphe.extension.PowerSavingOptions as XPowerSavingOptions
@@ -304,4 +305,11 @@ object NavGeminiButton : HookFeature {
     override val key = "hide_nav_gemini"
     override fun resolve(r: R): T = mapOf("none" to "")
     override fun install(h: H, t: T) = XNavGeminiButton.register(h.app)
+}
+
+/** The refresh rate of the navigation screen: the window's own request, so it needs none of Maps' code. */
+object NavRefreshRate : HookFeature {
+    override val key = "nav_refresh_cap"
+    override fun resolve(r: R): T = mapOf("none" to "")
+    override fun install(h: H, t: T) = XNavRefreshRate.register(h.app)
 }

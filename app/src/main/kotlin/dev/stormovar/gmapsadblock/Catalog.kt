@@ -81,6 +81,12 @@ object Catalog {
         FeatureInfo("high_refresh_rate", "Highest refresh rate",
             "Asks for the screen's fastest refresh rate, such as 120 Hz, instead of Maps' 60 Hz.",
             DISPLAY, default = false),
+        FeatureInfo("nav_refresh_cap", "Own refresh rate in navigation",
+            "Navigation ignores Highest refresh rate and runs at the rate below, to save battery on a long drive. " +
+                "The screen picks the nearest rate it has: where it has no 30 Hz mode, asking for 30 may still give 60. " +
+                "The log (Share log) says what the screen ran at.", APPEARANCE),
+        FeatureInfo("morphe_nav_refresh_rate", "Navigation refresh rate", "", APPEARANCE,
+            input = "choice:Same as everywhere|60 Hz|30 Hz|24 Hz|15 Hz|10 Hz"),
         FeatureInfo("morphe_match_navigation_theme", "Match navigation to app theme",
             "Changing Maps' theme also sets navigation's day or night colors.", DISPLAY),
         FeatureInfo("search_box_clear", "Search box clear button only while typing",
@@ -246,7 +252,9 @@ object Catalog {
             k == "morphe_show_ask_maps_badge" || k.startsWith("morphe_show_badge:") ->
                 f.copy(category = SEARCH, group = "Badges under the search bar", parent = "search_badges")
             k == "morphe_keep_account_sheet_open" -> f.copy(category = CLUTTER)
-            k in setOf("follow_phone_theme", "morphe_match_navigation_theme", "morphe_oled_map", "high_refresh_rate") ->
+            k == "high_refresh_rate" || k == "nav_refresh_cap" -> f.copy(category = APPEARANCE, group = "Refresh rate")
+            k == "morphe_nav_refresh_rate" -> f.copy(category = APPEARANCE, group = "Refresh rate", parent = "nav_refresh_cap")
+            k in setOf("follow_phone_theme", "morphe_match_navigation_theme", "morphe_oled_map") ->
                 f.copy(category = APPEARANCE)
             k.startsWith("morphe_show_profile:") -> f.copy(parent = "profile_popup")
             f.category == TABS && k != "navigation_bar" -> f.copy(parent = "navigation_bar")

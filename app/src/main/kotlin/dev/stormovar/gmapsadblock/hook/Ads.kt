@@ -12,7 +12,7 @@ object Features {
         PromotedPins, SponsoredResults, PlaceSheetAd,
         AskMaps, OrderButtons, AddPlaceRows, BusinessRow, PromoPopups, ScreenshotShare, LocalVibe, MapsLogo,
         VoiceButton, LensButton,
-        FollowPhoneTheme, HighRefreshRate,
+        FollowPhoneTheme, HighRefreshRate, NavRefreshRate,
         ThemeSync, SearchBoxClear, KeepAccountSheet, ProfileMenu, NavigationBar,
         PowerSaving, SearchBadges, SortByDistance,
         OledMap, DrivingButton, DrivingScreen, ReportButton, NavigationButtons, NavGeminiButton, BottomSearchBar,
