@@ -35,8 +35,8 @@ public final class NavGeminiButton {
     private static ViewTreeObserver observer;
     private static ViewTreeObserver.OnPreDrawListener listener;
     private static WeakReference<View> hidden = new WeakReference<>(null);
-    private static long lastScan, startedAt;
-    private static boolean dumped;
+    private static long lastScan, startedAt, navigatingAt;
+    private static boolean dumped, navigating;
 
     private NavGeminiButton() {}
 
@@ -63,6 +63,7 @@ public final class NavGeminiButton {
         startedAt = SystemClock.uptimeMillis();
         dumped = false;
         lastScan = 0;
+        navigatingAt = 0;
         View content = activity.findViewById(android.R.id.content);
         if (content == null) return;
         listener = () -> {
@@ -106,7 +107,7 @@ public final class NavGeminiButton {
                 found.setVisibility(View.INVISIBLE);
                 hidden = new WeakReference<>(found);
                 Log.i(TAG, "Gemini button in navigation: hidden " + describe(found));
-            } else if (!dumped && now - startedAt > DUMP_AFTER_MS && PowerSavingMode.isNavigating(activity)) {
+            } else if (!dumped && now - startedAt > DUMP_AFTER_MS && navigating(activity)) {
                 dumped = true;
                 dump(activity);
             }
@@ -125,12 +126,23 @@ public final class NavGeminiButton {
         // search"), opposite "Close navigation".
         View inHeader = inNavHeader(activity, window);
         if (inHeader != null) return inHeader;
+        // The searches below walk the whole view tree: only while navigating, not on every idle map screen.
+        if (!navigating(activity)) return null;
         int bottomEdge = window.bottom - (int) (window.height() * 0.28f);
         List<View> clickable = new ArrayList<>();
         View[] named = new View[1];
         walk(root, activity.getResources(), bottomEdge, named, clickable);
         if (named[0] != null) return named[0];
         return mirror(activity, clickable, window);
+    }
+
+    private static boolean navigating(Activity activity) {
+        long now = SystemClock.uptimeMillis();
+        if (now - navigatingAt > 1500) {
+            navigatingAt = now;
+            navigating = PowerSavingMode.isNavigating(activity);
+        }
+        return navigating;
     }
 
     private static View inNavHeader(Activity activity, Rect window) {

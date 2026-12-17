@@ -354,6 +354,7 @@ object HighRefreshRate : HookFeature {
     override val key = "high_refresh_rate"
     override fun resolve(r: R): T = emptyMap()
 
+    private const val MIN_MODE_ACTIVITY = "com.google.android.apps.gmm.features.minmode.MinModeActivity"
     private val main = Handler(Looper.getMainLooper())
     private var current = WeakReference<Activity>(null)
     private var ticking = false
@@ -398,6 +399,8 @@ object HighRefreshRate : HookFeature {
 
     private fun apply(activity: Activity) {
         try {
+            // The black power saving screen never runs fast, even where Own refresh rate in navigation is off.
+            if (activity.javaClass.name == MIN_MODE_ACTIVITY) return
             // Navigation has its own rate (Own refresh rate in navigation), which this stays out of.
             if (XNavRefreshRate.active(activity)) return
             val best = fastest(activity.display) ?: return

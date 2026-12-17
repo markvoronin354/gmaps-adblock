@@ -264,8 +264,10 @@ object SponsoredResults : HookFeature {
 object Lists {
     /** A copy of [list] without the items [drop] matches, of a type that fits [declared], or null if none match. */
     fun without(list: List<*>, declared: Class<*>, drop: (Any?) -> Boolean): List<*>? {
-        if (list.none(drop)) return null
-        val kept = list.filterNot(drop)
+        // Each item is judged once: the judgement can mean printing the whole item.
+        val dropped = list.map(drop)
+        if (!dropped.any { it }) return null
+        val kept = list.filterIndexed { i, _ -> !dropped[i] }
         if (declared.isAssignableFrom(ArrayList::class.java)) return ArrayList(kept)
         // An immutable list type (Guava's ImmutableList, obfuscated): use its static copyOf(Collection).
         val copyOf = declared.declaredMethods.firstOrNull { m ->

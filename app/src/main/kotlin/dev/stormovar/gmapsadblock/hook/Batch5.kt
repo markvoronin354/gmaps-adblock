@@ -97,6 +97,11 @@ object DrivingShortcut : HookFeature {
 
     override fun install(h: H, t: T) {
         val app = h.app
+        // Publishing is a call into the system: not on the thread that is starting Maps.
+        Thread({ publish(app) }, "gmapsadblock-shortcut").start()
+    }
+
+    private fun publish(app: android.app.Application) {
         val manager = app.getSystemService(ShortcutManager::class.java) ?: return
         val res = app.resources
         val iconId = listOf("driving_icon" to "mipmap", "driving_icon" to "drawable", "quantum_ic_drive_eta_black_24" to "drawable")
@@ -110,11 +115,14 @@ object DrivingShortcut : HookFeature {
             .apply { iconId?.let { setIcon(Icon.createWithResource(app, it)) } }
             .setRank(0)
             .build()
-        manager.addDynamicShortcuts(listOf(shortcut))
+        runCatching { manager.addDynamicShortcuts(listOf(shortcut)) }
+            .onFailure { Log.e("driving shortcut could not be published", it) }
     }
 
     /** Switched off: take the shortcut away again. */
     fun remove(app: android.content.Context) {
-        runCatching { app.getSystemService(ShortcutManager::class.java)?.removeDynamicShortcuts(listOf(ID)) }
+        Thread({
+            runCatching { app.getSystemService(ShortcutManager::class.java)?.removeDynamicShortcuts(listOf(ID)) }
+        }, "gmapsadblock-shortcut").start()
     }
 }

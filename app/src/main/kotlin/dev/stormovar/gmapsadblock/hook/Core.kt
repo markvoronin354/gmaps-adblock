@@ -207,6 +207,9 @@ object TargetCache {
         loadDexKit(modulePath)
         val start = System.currentTimeMillis()
         val result = LinkedHashMap<String, T>()
+        // A feature that could not be searched for lack of memory or a read error is not "not in this Maps":
+        // the scan is kept out of the cache (twice at most) so the next launch searches again.
+        var interrupted = false
         DexKitBridge.create(context.applicationInfo.sourceDir).use { bridge ->
             val r = R(bridge, classLoader, context)
             for (feature in Features.all) {
@@ -217,11 +220,18 @@ object TargetCache {
                     Log.i("not found '${feature.key}': ${e.message}")
                 } catch (e: Throwable) {
                     Log.e("finding '${feature.key}' failed", e)
+                    if (e is OutOfMemoryError || e is java.io.IOException) interrupted = true
                 }
             }
         }
         Log.i("resolved in ${System.currentTimeMillis() - start} ms")
-        prefs.edit().putString("key", key).putString("targets", encode(result)).apply()
+        val retries = if (prefs.getString("retryKey", null) == key) prefs.getInt("retries", 0) else 0
+        if (interrupted && retries < 2) {
+            Log.i("the scan was interrupted: not cached, tried ${retries + 1} time(s)")
+            prefs.edit().putString("retryKey", key).putInt("retries", retries + 1).apply()
+        } else {
+            prefs.edit().putString("key", key).putString("targets", encode(result)).apply()
+        }
         return result
     }
 

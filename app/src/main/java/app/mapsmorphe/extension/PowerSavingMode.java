@@ -142,9 +142,16 @@ public final class PowerSavingMode {
         }
     }
 
+    /** Resource ids by name: this runs before every frame of the power saving screen, so the lookup is made once. */
+    private static final java.util.Map<String, Integer> IDS = new java.util.HashMap<>();
+
     private static View find(Activity activity, String name) {
-        int id = activity.getResources().getIdentifier(name, "id", activity.getPackageName());
-        return id == 0 ? null : activity.findViewById(id);
+        Integer cached = IDS.get(name);
+        if (cached == null) {
+            cached = activity.getResources().getIdentifier(name, "id", activity.getPackageName());
+            IDS.put(name, cached);
+        }
+        return cached == 0 ? null : activity.findViewById(cached);
     }
 
     private static final class ActivityListener implements Application.ActivityLifecycleCallbacks {

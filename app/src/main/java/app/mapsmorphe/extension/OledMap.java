@@ -94,6 +94,8 @@ public final class OledMap {
     private static boolean registered;
     private static Activity current;
     private static ViewTreeObserver.OnPreDrawListener frameListener;
+    /** The turn card's id, -1 until looked up. */
+    private static int pagerId = -1;
 
     /** The style choosers of the maps made so far. */
     private static final Map<Object, Boolean> choosers = new WeakHashMap<>();
@@ -281,8 +283,9 @@ public final class OledMap {
             blackened.clear();
             return;
         }
-        int id = activity.getResources().getIdentifier("trip_pager_container", "id", activity.getPackageName());
-        View pager = id == 0 ? null : activity.findViewById(id);
+        // Before every frame: the id is looked up once.
+        if (pagerId < 0) pagerId = activity.getResources().getIdentifier("trip_pager_container", "id", activity.getPackageName());
+        View pager = pagerId == 0 ? null : activity.findViewById(pagerId);
         if (pager != null && pager.getParent() instanceof View) blacken((View) pager.getParent());
     }
 

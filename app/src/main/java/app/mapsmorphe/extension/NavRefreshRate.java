@@ -110,14 +110,19 @@ public final class NavRefreshRate {
         try {
             if (!MorpheSettings.get(CAP)) return 0;
             String name = activity.getClass().getName();
-            if (PowerSavingMode.isMinMode(activity)) return BLACK_SCREEN_HZ;
+            // A chosen rate below 30 Hz holds on the black screens too: 30 is only their ceiling.
+            if (PowerSavingMode.isMinMode(activity)) return blackScreenHz();
             if (!MAPS_ACTIVITY.equals(name) || !navigating(activity)) return 0;
-            float hz = chosenHz();
-            if (MorpheSettings.get(MorpheSettings.OLED_MAP)) hz = hz > 0 ? Math.min(hz, BLACK_SCREEN_HZ) : BLACK_SCREEN_HZ;
-            return hz;
+            // OledMap.on(), not just the switch: where the OLED map's hooks were not found nothing turns black.
+            return OledMap.on() ? blackScreenHz() : chosenHz();
         } catch (Throwable t) {
             return 0;
         }
+    }
+
+    private static float blackScreenHz() {
+        float hz = chosenHz();
+        return hz > 0 ? Math.min(hz, BLACK_SCREEN_HZ) : BLACK_SCREEN_HZ;
     }
 
     private static boolean navigating(Activity activity) {
