@@ -28,6 +28,7 @@ public final class NavRefreshRate {
     private static final String CAP = "nav_refresh_cap";
     private static final String RATE = "morphe_nav_refresh_rate";
     /** The choices of the settings app, by index: 0 follows the Highest refresh rate switch. */
+    private static final float BLACK_SCREEN_HZ = 30f;
     private static final int[] CHOICES_HZ = {0, 60, 30, 24, 15, 10};
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -98,11 +99,24 @@ public final class NavRefreshRate {
      * Whether navigation holds the window's refresh rate now, so that the Highest refresh rate switch stays out of it.
      */
     public static boolean active(Activity activity) {
+        return targetHz(activity) > 0;
+    }
+
+    /**
+     * The rate navigation asks for, 0 for none. The black screens, the power saving screen and the OLED map, run at
+     * 30 Hz at most, whatever the chosen rate is.
+     */
+    private static float targetHz(Activity activity) {
         try {
-            return chosenHz() > 0 && MorpheSettings.get(CAP) && MAPS_ACTIVITY.equals(activity.getClass().getName())
-                    && navigating(activity);
+            if (!MorpheSettings.get(CAP)) return 0;
+            String name = activity.getClass().getName();
+            if (PowerSavingMode.isMinMode(activity)) return BLACK_SCREEN_HZ;
+            if (!MAPS_ACTIVITY.equals(name) || !navigating(activity)) return 0;
+            float hz = chosenHz();
+            if (MorpheSettings.get(MorpheSettings.OLED_MAP)) hz = hz > 0 ? Math.min(hz, BLACK_SCREEN_HZ) : BLACK_SCREEN_HZ;
+            return hz;
         } catch (Throwable t) {
-            return false;
+            return 0;
         }
     }
 
@@ -117,9 +131,9 @@ public final class NavRefreshRate {
 
     private static void tick(Activity activity) {
         try {
-            if (!MAPS_ACTIVITY.equals(activity.getClass().getName())) return;
-            if (active(activity)) {
-                apply(activity, chosenHz());
+            float hz = targetHz(activity);
+            if (hz > 0) {
+                apply(activity, hz);
             } else {
                 restore();
             }

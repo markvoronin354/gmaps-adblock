@@ -83,6 +83,7 @@ object Catalog {
             DISPLAY, default = false),
         FeatureInfo("nav_refresh_cap", "Own refresh rate in navigation",
             "Navigation ignores Highest refresh rate and runs at the rate below, to save battery on a long drive. " +
+                "The black screens (power saving screen, OLED map) run at 30 Hz at most. " +
                 "The screen picks the nearest rate it has: where it has no 30 Hz mode, asking for 30 may still give 60. " +
                 "The log (Share log) says what the screen ran at.", APPEARANCE),
         FeatureInfo("morphe_nav_refresh_rate", "Navigation refresh rate", "", APPEARANCE,
