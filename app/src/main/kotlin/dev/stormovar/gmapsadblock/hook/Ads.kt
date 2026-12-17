@@ -15,7 +15,7 @@ object Features {
         FollowPhoneTheme, HighRefreshRate,
         ThemeSync, SearchBoxClear, KeepAccountSheet, ProfileMenu, NavigationBar,
         PowerSaving, SearchBadges, SortByDistance,
-        OledMap, DrivingButton, DrivingScreen, ReportButton, NavigationButtons, BottomSearchBar,
+        OledMap, DrivingButton, DrivingScreen, ReportButton, NavigationButtons, NavGeminiButton, BottomSearchBar,
         FloatingTheme, CameraCutout, SearchShortcuts, SearchBarIcon, MapsSettingsStyle, Proxy, SpeedingChime, ExternalDataFeature, AvoidFlock, RemoveTelemetry, DrivingShortcut, RoundMapButtons,
     )
 }

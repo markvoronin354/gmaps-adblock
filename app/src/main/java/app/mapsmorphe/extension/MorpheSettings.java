@@ -375,6 +375,11 @@ public final class MorpheSettings {
         return get(HIDE_ASK_MAPS);
     }
 
+    /** The Gemini button of the navigation footer: its own switch, read from the module's settings. */
+    static boolean hideNavGemini() {
+        return get("hide_nav_gemini");
+    }
+
     static boolean hideOrderButtons() {
         return get(HIDE_ORDER_BUTTONS);
     }

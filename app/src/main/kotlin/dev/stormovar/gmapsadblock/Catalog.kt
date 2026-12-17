@@ -114,6 +114,9 @@ object Catalog {
         FeatureInfo("driving_screen", "Rework Driving mode's screen",
             "The search bar opens the standard search, the controls stay, and it gets the report and Layers buttons.",
             NAVIGATION),
+        FeatureInfo("hide_nav_gemini", "Hide Gemini button",
+            "Removes the blue sparkle (Gemini) button next to the trip summary at the bottom of the navigation screen. " +
+                "Separate from Hide Ask Maps, which leaves the button alone.", NAVIGATION),
         FeatureInfo("morphe_map_report_button", "Report button on the map",
             "Report a crash, police or a hazard without starting navigation, like in Waze.", NAVIGATION, default = false),
         FeatureInfo("navigation_buttons", "Choose navigation buttons",
@@ -282,6 +285,7 @@ object Catalog {
             k == "morphe_camera_download_area" -> f.copy(group = "Cameras", parent = "external_data")
             k.startsWith("morphe_waze_") || k == "morphe_start_waze_with_maps" ->
                 f.copy(group = if (k.startsWith(WAZE_KIND)) "Waze alert types" else "Waze", parent = "morphe_waze_alerts")
+            k == "hide_nav_gemini" -> f.copy(group = "Navigation footer")
             k == "morphe_map_report_button" -> f.copy(category = NAVIGATION, group = "Map buttons")
             else -> f
         }

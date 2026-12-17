@@ -11,6 +11,7 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.io.Serializable
 import java.lang.reflect.Modifier
 import app.mapsmorphe.extension.NavigationSpeed as XNavigationSpeed
+import app.mapsmorphe.extension.NavGeminiButton as XNavGeminiButton
 import app.mapsmorphe.extension.NavigationButtons as XNavigationButtons
 import app.mapsmorphe.extension.PowerSavingMode as XPowerSavingMode
 import app.mapsmorphe.extension.PowerSavingOptions as XPowerSavingOptions
@@ -296,4 +297,11 @@ object NavigationButtons : HookFeature {
         XNavigationButtons.enable()
         XPowerSavingMode.register(h.app)
     }
+}
+
+/** The Gemini button in the navigation footer: found in the view tree and kept invisible. Needs none of Maps' code. */
+object NavGeminiButton : HookFeature {
+    override val key = "hide_nav_gemini"
+    override fun resolve(r: R): T = mapOf("none" to "")
+    override fun install(h: H, t: T) = XNavGeminiButton.register(h.app)
 }
