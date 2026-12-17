@@ -121,12 +121,52 @@ public final class NavGeminiButton {
         View root = activity.getWindow().getDecorView();
         Rect window = new Rect();
         root.getWindowVisibleDisplayFrame(window);
+        // Maps 26.40: the sparkle is the clickable at the right of the navigation sheet's header (described as "Voice
+        // search"), opposite "Close navigation".
+        View inHeader = inNavHeader(activity, window);
+        if (inHeader != null) return inHeader;
         int bottomEdge = window.bottom - (int) (window.height() * 0.28f);
         List<View> clickable = new ArrayList<>();
         View[] named = new View[1];
         walk(root, activity.getResources(), bottomEdge, named, clickable);
         if (named[0] != null) return named[0];
         return mirror(activity, clickable, window);
+    }
+
+    private static View inNavHeader(Activity activity, Rect window) {
+        Resources resources = activity.getResources();
+        int sheetId = resources.getIdentifier("nav_sheet", "id", activity.getPackageName());
+        View sheet = sheetId == 0 ? null : activity.findViewById(sheetId);
+        if (sheet == null || !sheet.isShown()) return null;
+        int headerId = resources.getIdentifier("header", "id", activity.getPackageName());
+        View header = headerId == 0 ? null : sheet.findViewById(headerId);
+        if (header == null) return null;
+        float density = resources.getDisplayMetrics().density;
+        View[] best = new View[1];
+        rightmostButton(header, window, density, best);
+        View target = best[0];
+        if (target == null) return null;
+        // Maps wraps the button in frames of its own, each holding only the next one: the outermost is hidden.
+        while (target.getParent() instanceof android.widget.FrameLayout) {
+            android.widget.FrameLayout parent = (android.widget.FrameLayout) target.getParent();
+            if (parent.getChildCount() != 1 || parent.getId() != View.NO_ID || parent.getWidth() > 90 * density) break;
+            target = parent;
+        }
+        return target;
+    }
+
+    private static void rightmostButton(View view, Rect window, float density, View[] best) {
+        if (view.getVisibility() == View.GONE) return;
+        if (view.isClickable() && view.isShown() && view.getWidth() > 0 && view.getWidth() <= 100 * density
+                && view.getHeight() <= 100 * density) {
+            if (center(view) > window.left + window.width() * 0.75f && (best[0] == null || center(view) > center(best[0]))) {
+                best[0] = view;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) rightmostButton(group.getChildAt(i), window, density, best);
+        }
     }
 
     private static void walk(View view, Resources resources, int bottomEdge, View[] named, List<View> clickable) {
