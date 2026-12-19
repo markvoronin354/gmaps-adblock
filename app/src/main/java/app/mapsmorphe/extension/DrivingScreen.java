@@ -351,7 +351,7 @@ public final class DrivingScreen {
         return layersShowNameValue;
     }
 
-    private static void openLayers(Activity activity) {
+    static void openLayers(Activity activity) {
         try {
             Object menu = layersMenu();
             if (menu == null) return;

@@ -17,6 +17,7 @@ import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -70,6 +71,9 @@ public final class SearchBarPosition {
 
     private static boolean registered;
     private static volatile boolean compassVisible;
+    private static volatile int controlsLift;
+    /** Where Maps lays the locate button out from, while it is known to be on the home screen, else -1. */
+    private static volatile int layersAnchor = -1;
     private static Boolean atBottom;
     private static Boolean inSearchBar;
 
@@ -124,6 +128,46 @@ public final class SearchBarPosition {
     /** For the Xposed module, which hooks getTop()/getBottom() themselves. */
     public static boolean isOutOfTheWay(View view) {
         return outOfTheWay.containsKey(view);
+    }
+
+    /**
+     * How far the bottom of the buttons' container is raised, to put the locate button above the search box. The
+     * container is shortened from the bottom, not moved up, so the Layers button at its top stays where Maps puts it,
+     * under the status bar. 0 where the buttons are not raised.
+     */
+    static int controlsLift() {
+        return controlsLift;
+    }
+
+    /** Keeps the Layers button that stands in for Maps' own above the locate button (see {@link LayersButton}). */
+    private static void syncLayersButton(Activity activity) {
+        View controls = find(activity, "map_controls_container");
+        if (controls instanceof FrameLayout) LayersButton.update(activity, (FrameLayout) controls, layersAnchor);
+    }
+
+    /** The container's bottom padding before the lift was added, and the lift that is added now. */
+    private static final Map<View, int[]> liftPadding = new WeakHashMap<>();
+
+    /** Gives the buttons' container the bottom padding that raises the buttons by {@link #controlsLift}. */
+    private static void syncControlsLift(Activity activity) {
+        View controls = find(activity, "map_controls_container");
+        if (controls == null) return;
+        int wanted = atBottom() ? controlsLift : 0;
+        int[] state = liftPadding.get(controls);
+        int current = controls.getPaddingBottom();
+        // Someone else set the padding since: that is the padding without the lift.
+        if (state != null && current != state[0] + state[1]) {
+            state[0] = current;
+            state[1] = 0;
+        }
+        if (state == null) {
+            if (wanted == 0) return;
+            state = new int[]{current, 0};
+            liftPadding.put(controls, state);
+        }
+        if (state[1] == wanted) return;
+        state[1] = wanted;
+        controls.setPadding(controls.getPaddingLeft(), controls.getPaddingTop(), controls.getPaddingRight(), state[0] + wanted);
     }
 
     public static int top(View view) {
@@ -347,6 +391,8 @@ public final class SearchBarPosition {
 
     private static void update(Activity activity) {
         try {
+            controlsLift = 0;
+            layersAnchor = -1;
             if (atBottom()) moveViews(activity);
             else if (patched()) {
                 lowerButtons(activity);
@@ -354,6 +400,8 @@ public final class SearchBarPosition {
                 int sheets = sheetsExtra(activity, bar);
                 insetSides(activity, sheets > 0 ? bar : null, sheets);
             }
+            if (patched()) syncControlsLift(activity);
+            syncLayersButton(activity);
             shadeBar(activity);
             if (patched()) evenBadgeEnds(activity);
             if (locateInSearchBar()) updateLocateIcon(activity);
@@ -443,8 +491,10 @@ public final class SearchBarPosition {
         } else {
             move(badges, 0);
         }
-        // Maps lays the buttons out above its lowest point: they move by as much as that point is to.
-        move(controls, buttonsBottom - mapsBottom);
+        // Maps lays the buttons out above its lowest point: they are raised by as much as that point is to be.
+        controlsLift = Math.max(0, mapsBottom - buttonsBottom);
+        layersAnchor = mapsBottom;
+        move(controls, 0);
         // The compass moves up into the space the search box left.
         // In stock Maps it sits right below the search box, which is out of the way here: it would go up into the
         // status bar, so it is kept just below the status bar and the camera cutout.

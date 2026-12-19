@@ -328,7 +328,19 @@ public final class MapReports {
         // Stock Maps keeps the Layers button at the top (the module can't move it down): right above the locate button.
         int top = locateBottom - dp(activity, 40 + space + 40);
         if (SearchBarPosition.compassVisible()) top -= dp(activity, 40 + space);
+        // The bottom search bar raises the buttons from the bottom of this container.
+        top -= SearchBarPosition.controlsLift();
         int left = controls.getWidth() - dp(activity, space) - dp(activity, 40);
+        if (LayersButton.active()) {
+            // The Layers button above the locate button is a square of its own (see LayersButton): this is above
+            // it, a circle in the middle of its width.
+            int edge = LayersButton.edgeDp();
+            int square = LayersButton.sizeDp();
+            int gap = LayersButton.gapDp();
+            top = bottom - SearchBarPosition.controlsLift() - dp(activity, edge + square + gap + square + gap + 40);
+            left = controls.getWidth() - controls.getPaddingRight() - dp(activity, edge) - dp(activity, (square - 40) / 2)
+                    - dp(activity, 40) - controls.getPaddingLeft();
+        }
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
         if (params.topMargin != top || params.leftMargin != left) {

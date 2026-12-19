@@ -14,6 +14,7 @@ import app.mapsmorphe.extension.DrivingMode as XDrivingMode
 import app.mapsmorphe.extension.DrivingScreen as XDrivingScreen
 import app.mapsmorphe.extension.MapReports as XMapReports
 import app.mapsmorphe.extension.SearchBarPosition as XSearchBarPosition
+import app.mapsmorphe.extension.LayersButton as XLayersButton
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -251,6 +252,32 @@ object DrivingButton : HookFeature {
 }
 
 /**
+ * Maps' Layers menu: a static (Z) factory called next to a PopupWindow, its result shown by a V(1 arg) method.
+ *
+ * @return The factory's descriptor and the name of the method that shows the menu, or null if there is not exactly one.
+ */
+private fun layersMenu(r: R): Pair<String, String>? {
+    val popupUsers = r.bridge.findMethod { matcher { addInvoke { declaredClass("android.widget.PopupWindow"); name("<init>") } } }
+    val menus = LinkedHashSet<Pair<String, String>>()
+    for (u in popupUsers) {
+        val code = r.code.instructions(u.descriptor) ?: continue
+        if (code.none { it.opcode == Opcode.INSTANCE_OF }) continue
+        code.forEachIndexed { i, insn ->
+            val make = Bytecode.method(insn) ?: return@forEachIndexed
+            if (insn.opcode != Opcode.INVOKE_STATIC || make.parameterTypes.map { it.toString() } != listOf("Z") || !make.returnType.startsWith("L")) return@forEachIndexed
+            val made = (code.getOrNull(i + 1) as? OneRegisterInstruction)?.registerA ?: return@forEachIndexed
+            val show = code.drop(i + 1).take(3).firstNotNullOfOrNull { c ->
+                Bytecode.method(c)?.takeIf { m ->
+                    c.opcode == Opcode.INVOKE_VIRTUAL && m.returnType == "V" && m.parameterTypes.size == 1 && (c as FiveRegisterInstruction).registerC == made
+                }
+            } ?: return@forEachIndexed
+            menus += Bytecode.descriptor(make) to show.name
+        }
+    }
+    return menus.singleOrNull()
+}
+
+/**
  * Driving mode's screen: the search bar opens the standard search, the controls stay, it gets the report and Layers
  * buttons, and traffic shows as the Layers menu has it.
  */
@@ -290,25 +317,7 @@ object DrivingScreen : HookFeature {
         t["searchProvider"] = searchProvider
         t["searchProviderId"] = searchId.toString()
 
-        // The Layers menu: a static (Z) factory called next to a PopupWindow, its result shown by a V(1 arg) method.
-        val popupUsers = r.bridge.findMethod { matcher { addInvoke { declaredClass("android.widget.PopupWindow"); name("<init>") } } }
-        val menus = LinkedHashSet<Pair<String, String>>()
-        for (u in popupUsers) {
-            val code = r.code.instructions(u.descriptor) ?: continue
-            if (code.none { it.opcode == Opcode.INSTANCE_OF }) continue
-            code.forEachIndexed { i, insn ->
-                val make = Bytecode.method(insn) ?: return@forEachIndexed
-                if (insn.opcode != Opcode.INVOKE_STATIC || make.parameterTypes.map { it.toString() } != listOf("Z") || !make.returnType.startsWith("L")) return@forEachIndexed
-                val made = (code.getOrNull(i + 1) as? OneRegisterInstruction)?.registerA ?: return@forEachIndexed
-                val show = code.drop(i + 1).take(3).firstNotNullOfOrNull { c ->
-                    Bytecode.method(c)?.takeIf { m ->
-                        c.opcode == Opcode.INVOKE_VIRTUAL && m.returnType == "V" && m.parameterTypes.size == 1 && (c as FiveRegisterInstruction).registerC == made
-                    }
-                } ?: return@forEachIndexed
-                menus += Bytecode.descriptor(make) to show.name
-            }
-        }
-        menus.singleOrNull()?.let { (f, s) -> t["layersFactory"] = f; t["layersShow"] = s } ?: Log.i("driving screen: Layers menu found ${menus.size} times")
+        layersMenu(r)?.let { (f, s) -> t["layersFactory"] = f; t["layersShow"] = s } ?: Log.i("driving screen: Layers menu not found")
 
         r.clsOrNull("com.google.android.apps.gmm.base.layout.MainLayout")?.declaredMethods?.singleOrNull {
             it.returnType == android.graphics.Rect::class.java && it.parameterTypes.toList() == listOf(Integer.TYPE, java.lang.Boolean.TYPE)
@@ -393,11 +402,15 @@ object ReportButton : HookFeature {
 /**
  * Experimental: the search bar and badges at the bottom of the map. The extension moves the views itself; the hooks
  * leave the logo out, hide the Directions button, and have Maps' layout treat the moved views as taking no room at
- * the top. Unlike the Morphe patch, the compass and Layers button stay where Maps puts them.
+ * the top. Unlike the Morphe patch, the compass stays where Maps puts it. Maps' Layers button, a Compose column of its
+ * own at the top, is left out, and a button of the extension's takes its place above the locate button, in the same
+ * look (see LayersButton).
  */
 object BottomSearchBar : HookFeature {
     override val key = "morphe_search_bar_at_bottom"
     private const val DIRECTIONS_ENTRY_KEY = 116191555L
+    /** The group key of the Compose column at the top right that holds the Layers button. */
+    private const val LAYERS_COLUMN_KEY = -2131822102
     private const val MAIN_LAYOUT = "com.google.android.apps.gmm.base.layout.MainLayout"
 
     override fun resolve(r: R): T {
@@ -420,6 +433,22 @@ object BottomSearchBar : HookFeature {
         }.singleOrNull()
         covered?.let { t["covered"] = it.descriptor }
         r.clsOrNull(MAIN_LAYOUT) ?: missing("MainLayout not found")
+        // Maps' Layers button: the first call of the visibility wrapper in the column of buttons at the top. Without
+        // it the button stays where Maps puts it, under the status bar.
+        r.bridge.findMethod { matcher { usingNumbers(LAYERS_COLUMN_KEY); returnType("void"); paramCount(3) } }.singleOrNull()?.let { column ->
+            val code = r.code.instructions(column.descriptor) ?: return@let
+            val wrap = code.mapNotNull { i ->
+                Bytecode.method(i)?.takeIf {
+                    (i.opcode == Opcode.INVOKE_STATIC || i.opcode == Opcode.INVOKE_STATIC_RANGE) &&
+                        it.definingClass == dJ(column.className) && it.returnType == "V" && it.parameterTypes.size == 10
+                }
+            }.firstOrNull() ?: return@let
+            val menu = layersMenu(r) ?: return@let
+            t["layersColumn"] = column.descriptor
+            t["layersWrap"] = Bytecode.descriptor(wrap)
+            t["layersFactory"] = menu.first
+            t["layersShow"] = menu.second
+        } ?: Log.i("bottom search bar: Maps' Layers button not found, it stays at the top")
         return t
     }
 
@@ -443,6 +472,23 @@ object BottomSearchBar : HookFeature {
                     p.args[1] = XSearchBarPosition.directionsShown(p.args[1])
                 }
             }
+        }
+        // Maps' Layers button is left out, and a button of the extension's takes its place above the locate button.
+        t["layersColumn"]?.let { column ->
+            val wrap = h.method(t.getValue("layersWrap"))
+            if (XDrivingScreen.layersFactory == null) {
+                XDrivingScreen.layersFactory = h.method(t.getValue("layersFactory"))
+                XDrivingScreen.layersShowNameValue = t.getValue("layersShow")
+            }
+            val calls = ThreadLocal<IntArray>()
+            fun state() = calls.get() ?: IntArray(2).also(calls::set)
+            h.before(h.method(column)) { val s = state(); s[0]++; s[1] = 0 }
+            h.after(h.method(column)) { state()[0]-- }
+            h.before(wrap) { p ->
+                val s = state()
+                if (s[0] > 0 && s[1]++ == 0 && XLayersButton.skip(p.args[1] as Boolean)) p.result = null
+            }
+            XLayersButton.hooked()
         }
         // Inside MainLayout and the covered-area helper, getTop()/getBottom() go through the extension.
         val inside = ThreadLocal<IntArray>()
