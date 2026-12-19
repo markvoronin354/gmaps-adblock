@@ -72,6 +72,8 @@ public final class MorpheSettings {
     static final String SHOW_ASK_MAPS_BADGE = "morphe_show_ask_maps_badge";
     /** Ask Maps, Maps' Gemini chat, has no buttons: on place sheets, directions and navigation. */
     static final String HIDE_ASK_MAPS = "morphe_hide_ask_maps";
+    /** Overrides every Ask Maps / Gemini switch: it has no button at all. Off by default. The module's own key. */
+    static final String REMOVE_GEMINI = "remove_gemini";
     /** The "Google Maps" logo at the bottom left of the map is hidden. */
     static final String HIDE_MAPS_LOGO = "morphe_hide_maps_logo";
     /** Place sheets have no Order or Order online button (ordering food through Google). */
@@ -189,6 +191,8 @@ public final class MorpheSettings {
     /** The switches that start off. */
     private static final Set<String> OFF_BY_DEFAULT = new HashSet<>(Arrays.asList(
             SHOW_ASK_MAPS_BADGE,
+            // Opt-in: it overrides the finer Ask Maps switches, which stay as the user left them.
+            REMOVE_GEMINI,
             // The business row under an address is useful to many, so it shows until the switch is turned on.
             HIDE_DIRECTORY_ROW,
             // Sends all of Maps' own traffic through a proxy, so nothing loads if it is wrong.
@@ -367,17 +371,33 @@ public final class MorpheSettings {
         return get(STOCK_BUG_FIXES);
     }
 
+    /**
+     * The one switch for Gemini: no Ask Maps button anywhere (place sheets, search results, directions, the search
+     * badge, the navigation footer), whatever the switches of the parts below say.
+     */
+    public static boolean removeGemini() {
+        return get(REMOVE_GEMINI);
+    }
+
     static boolean showAskMapsBadge() {
-        return get(SHOW_ASK_MAPS_BADGE);
+        return get(SHOW_ASK_MAPS_BADGE) && !removeGemini();
     }
 
     public static boolean hideAskMaps() {
-        return get(HIDE_ASK_MAPS);
+        return get(HIDE_ASK_MAPS) || removeGemini();
     }
 
     /** The Gemini button of the navigation footer: its own switch, read from the module's settings. */
     static boolean hideNavGemini() {
-        return get("hide_nav_gemini");
+        return get("hide_nav_gemini") || removeGemini();
+    }
+
+    /**
+     * Whether the user's own choice of badges applies. Off, the search badges hook only runs for {@link #removeGemini},
+     * and leaves every badge but Ask Maps alone.
+     */
+    static boolean customizeBadges() {
+        return get("search_badges");
     }
 
     static boolean hideOrderButtons() {

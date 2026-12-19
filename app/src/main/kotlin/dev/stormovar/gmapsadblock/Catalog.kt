@@ -22,6 +22,9 @@ object Catalog {
     const val PREFS = "settings"
     const val MAPS = "com.google.android.apps.maps"
 
+    /** The master switch for every Ask Maps / Gemini button; the hooks and the extension both read it. */
+    const val REMOVE_GEMINI = "remove_gemini"
+
     const val ADS = "Ads"
     const val CLUTTER = "Popups and clutter"
     const val SEARCH = "Search"
@@ -49,6 +52,11 @@ object Catalog {
         FeatureInfo("place_sheet_ad", "Hide place sheet ad",
             "Removes the \"Sponsored · By ...\" line and its About this ad menu from place sheets.", ADS),
 
+        FeatureInfo(REMOVE_GEMINI, "Remove Gemini everywhere",
+            "One switch for every Ask Maps button: the Ask action and \"Know before you go\" card of place sheets, the " +
+                "buttons in search results and directions, the Ask Maps badge under the search box and the sparkle " +
+                "button of the navigation screen. Overrides Hide Ask Maps, Hide Gemini button and the Ask Maps badge. " +
+                "Changes need Restart Maps.", CLUTTER, default = false),
         FeatureInfo("ask_maps", "Hide Ask Maps",
             "Removes Maps' Gemini chat: the Ask action of place sheets and the Ask Maps buttons Maps turns on itself.", CLUTTER),
         FeatureInfo("order_buttons", "Hide order buttons",
@@ -126,7 +134,8 @@ object Catalog {
             NAVIGATION),
         FeatureInfo("hide_nav_gemini", "Hide Gemini button",
             "Removes the blue sparkle (Gemini) button next to the trip summary at the bottom of the navigation screen. " +
-                "Separate from Hide Ask Maps, which leaves the button alone.", NAVIGATION),
+                "Separate from Hide Ask Maps, which leaves the button alone; Remove Gemini everywhere turns it on too.",
+            NAVIGATION),
         FeatureInfo("morphe_map_report_button", "Report button on the map",
             "Report a crash, police or a hazard without starting navigation, like in Waze.", NAVIGATION, default = false),
         FeatureInfo("navigation_buttons", "Choose navigation buttons",

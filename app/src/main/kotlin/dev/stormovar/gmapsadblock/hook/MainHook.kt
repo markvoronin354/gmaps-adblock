@@ -94,6 +94,8 @@ class MainHook : IXposedHookLoadPackage, IXposedHookZygoteInit {
 /** The switches from the settings app, read once per Maps launch. */
 class Settings private constructor(private val prefs: XSharedPreferences?) {
     fun enabled(key: String): Boolean {
+        // Remove Gemini needs these hooks whatever their own switches say (the extension reads the same master switch).
+        if (key in GEMINI_HOOKS && enabled(Catalog.REMOVE_GEMINI)) return true
         val default = Catalog.features.firstOrNull { it.key == key }?.default ?: true
         return prefs?.getBoolean(key, default) ?: default
     }
@@ -120,6 +122,9 @@ class Settings private constructor(private val prefs: XSharedPreferences?) {
 
     companion object {
         private val NOT_PORTED = listOf<String>()
+
+        /** The hooks behind every Ask Maps / Gemini button: place sheets and search, the navigation footer, the search badge. */
+        private val GEMINI_HOOKS = setOf("ask_maps", "hide_nav_gemini", "search_badges")
 
         fun load(): Settings {
             val prefs = try {

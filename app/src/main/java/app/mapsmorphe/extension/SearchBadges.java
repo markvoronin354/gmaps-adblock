@@ -90,6 +90,8 @@ public final class SearchBadges {
             Context context = MorpheSettings.context();
             if (context == null || badges == null) return badges;
             int askMapsId = context.getResources().getIdentifier(ASK_MAPS_ID, "id", context.getPackageName());
+            // Without "Customize search badges" the hook is here only to drop Ask Maps (Remove Gemini).
+            boolean customize = MorpheSettings.customizeBadges();
 
             List<Object> shown = new ArrayList<>();
             List<String> names = new ArrayList<>();
@@ -109,7 +111,7 @@ public final class SearchBadges {
                 String name = label == null ? "" : name(label.toString());
                 if (!name.isEmpty()) {
                     names.add(name);
-                    if (!MorpheSettings.showBadge(name)) continue;
+                    if (customize && !MorpheSettings.showBadge(name)) continue;
                 }
                 shown.add(badge);
                 if (name.equals("Home") || name.equals("Work")) placesAt = shown.size();
