@@ -377,6 +377,8 @@ object AskMaps : HookFeature {
         val group = t.filterKeys { it.startsWith("p.") }.mapKeys { it.key.removePrefix("p.") }
         if (group.isNotEmpty()) ParamGroups.install(h, group)
         if ("adder" in t) PlaceActionAdder.hideTypes(h, t, "ASK_MAPS")
+        // The Ask Maps button of the directions sheet's bar is a view built from data out of reach: hidden in the tree.
+        app.mapsmorphe.extension.AskMapsButtons.register(h.app)
     }
 }
 
