@@ -199,6 +199,10 @@ object Catalog {
     ) + wazeKinds() + listOf(
         FeatureInfo("round_map_buttons", "Round locate button",
             "Draws the locate button as a small round button, like Layers and the compass.", APPEARANCE),
+        FeatureInfo("morphe_stock_bug_fixes", "Fix the search badges",
+            "Pulling the row of search badges past its end no longer cuts the first badge off in a straight line, " +
+                "and the badges lose the thin outline the search box does not have.",
+            APPEARANCE),
         FeatureInfo("remove_telemetry", "Remove telemetry",
             "Stops ad impression and click pings and turns Firebase Analytics off.", PRIVACY),
         FeatureInfo("driving_shortcut", "Driving mode shortcut",

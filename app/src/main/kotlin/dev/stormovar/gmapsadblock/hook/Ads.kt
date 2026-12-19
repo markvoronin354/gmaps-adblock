@@ -17,6 +17,7 @@ object Features {
         PowerSaving, SearchBadges, SortByDistance,
         OledMap, DrivingButton, DrivingScreen, ReportButton, NavigationButtons, NavGeminiButton, BottomSearchBar,
         FloatingTheme, CameraCutout, SearchShortcuts, SearchBarIcon, MapsSettingsStyle, Proxy, SpeedingChime, ExternalDataFeature, AvoidFlock, RemoveTelemetry, DrivingShortcut, RoundMapButtons,
+        BadgeEdge,
     )
 }
 

@@ -1,5 +1,6 @@
 package dev.stormovar.gmapsadblock.hook
 
+import android.app.Activity
 import android.content.Context
 import android.view.SurfaceView
 import android.view.TextureView
@@ -15,8 +16,10 @@ import app.mapsmorphe.extension.DrivingScreen as XDrivingScreen
 import app.mapsmorphe.extension.MapReports as XMapReports
 import app.mapsmorphe.extension.SearchBarPosition as XSearchBarPosition
 import app.mapsmorphe.extension.LayersButton as XLayersButton
+import app.mapsmorphe.extension.StockBugFixes as XStockBugFixes
 import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.SwitchPayload
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
@@ -509,6 +512,189 @@ object BottomSearchBar : HookFeature {
         }
         h.after(getTop) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = statusBar(p.thisObject as View) }
         h.after(getBottom) { p -> if (depth()[0] > 0 && XSearchBarPosition.isOutOfTheWay(p.thisObject as View)) p.result = statusBar(p.thisObject as View) }
+    }
+}
+
+/**
+ * Fixes of Maps' own bugs, from Morphe's Stock Google Maps bug fixes patch. Those that work on views need nothing of
+ * Maps' code, and are always there:
+ * - The search badges' edge: the badge list starts 12 dp in from the screen's edge, and Android's stretch effect,
+ *   drawn when the row is pulled past its end, clips to the list's bounds, so the leftmost badge was cut off in a
+ *   straight line until the row was let go. The extension moves that space into the list's own padding, so the list
+ *   reaches the edge and the badges rest where they did.
+ * - The badges' outline, which the search box above them does not have: set to 0 on each badge, and the buttons this
+ *   module adds follow.
+ *
+ * - The sound button's speaker icons: Maps draws the arcs of their SVG paths wrong, which leaves a stray speck inside
+ *   the outer sound wave. The module cannot add the fixed copies Morphe's patch does to Maps' resources: it hands
+ *   Maps the fixed SVG, arcs written as curves, as the raw resource is opened.
+ *
+ * Each of the others hooks Maps' code, and is left out where this Maps does not have it, without the rest:
+ * - The search box's older style, which Maps draws while it has none of its server's parameters (the first launch
+ *   after installing or clearing its data): a shape filled with mod_grey900_with_elevation_3 and outlined with
+ *   mod_grey950. The method that picks the box's background makes it twice with one factory, which takes the fill,
+ *   the outline's color, the outline's width and the corner radius. While the method runs, the factory gets a width
+ *   of 0.
+ * - The dark theme on the first launch: Maps keeps whether an activity is dark in its own state, which its colors
+ *   follow, but sets that state only in onStart. The map's container, colored when the activity sets its layout, was
+ *   white for a sixth of a second before the dark map. The state is set the way onStart sets it, right after the
+ *   activity's fields are injected (the call Morphe's patch comes after), which is before the layout: the controller
+ *   is had from the activity's own provider of it. (Morphe's patch also sets it right after onCreate applies the
+ *   saved theme, which a hook cannot reach.)
+ */
+object BadgeEdge : HookFeature {
+    override val key = "morphe_stock_bug_fixes"
+
+    override fun resolve(r: R): T {
+        val t = mutableMapOf("views" to "")
+        try {
+            t += searchBoxStyle(r)
+        } catch (e: Missing) {
+            Log.i("stock bug fixes: the search box's older style is not in this Maps: ${e.message}")
+        }
+        try {
+            t += darkModeEarly(r)
+        } catch (e: Missing) {
+            Log.i("stock bug fixes: the dark theme's early state is not in this Maps: ${e.message}")
+        }
+        return t
+    }
+
+    private fun darkModeEarly(r: R): T {
+        // The controller's update of whether an activity is dark, which traces itself under this name.
+        val update = r.bridge.findMethod {
+            matcher {
+                usingStrings("DarkModeControllerImpl.updateDarkModeEnabledInActivity")
+                returnType("boolean")
+                paramTypes("android.app.Activity")
+            }
+        }.singleOrNull() ?: missing("the dark mode controller's update not found")
+        val controller = dJ(update.className)
+        // The activity's onCreate applies the saved theme: it reads it from the controller, and hands it back.
+        val onCreate = r.bridge.findMethod {
+            matcher { name("onCreate"); usingStrings("DarkModeControllerImpl.onCreate") }
+        }.singleOrNull() ?: missing("the activity's onCreate not found")
+        val code = r.code.instructions(onCreate.descriptor) ?: missing("onCreate's code not found")
+        val apply = code.indices.singleOrNull { i ->
+            val called = Bytecode.method(code[i])
+            val read = Bytecode.method(code.getOrNull(i - 2) ?: return@singleOrNull false)
+            code[i].opcode == Opcode.INVOKE_VIRTUAL && called?.definingClass == controller &&
+                called.returnType == "V" && called.parameterTypes.size == 1 &&
+                read?.definingClass == controller && read.parameterTypes.isEmpty() &&
+                read.returnType == called.parameterTypes.single().toString()
+        } ?: missing("onCreate applies its theme in an unexpected way")
+        // The activity injects its fields in a section the trace label "GmmActivity:onCreate:inject" opens: the call
+        // between that and the section's close, which takes nothing, is the injection.
+        val label = code.indexOfFirst {
+            ((it as? ReferenceInstruction)?.reference as? com.android.tools.smali.dexlib2.iface.reference.StringReference)
+                ?.string == "GmmActivity:onCreate:inject"
+        }
+        val close = if (label < 0) -1 else (label + 1 until code.size).firstOrNull {
+            val called = Bytecode.method(code[it])
+            code[it].opcode == Opcode.INVOKE_INTERFACE && called?.name == "close" && called.parameterTypes.isEmpty()
+        } ?: -1
+        val inject = if (close < 0) emptyList() else (label + 1 until close).mapNotNull { i ->
+            Bytecode.method(code[i])?.takeIf {
+                code[i].opcode == Opcode.INVOKE_VIRTUAL && it.parameterTypes.isEmpty() && it.returnType == "V"
+            }
+        }
+        val injection = inject.singleOrNull() ?: missing("onCreate injects its fields in an unexpected way")
+        val register = (code[apply] as FiveRegisterInstruction).registerC
+        // check-cast vC, controller; before it, iget-object vC, vThis, <the activity's provider of it>; invoke-interface get.
+        val cast = (apply - 1 downTo 0).firstOrNull {
+            code[it].opcode == Opcode.CHECK_CAST && (code[it] as OneRegisterInstruction).registerA == register
+        } ?: missing("the controller is not cast")
+        val providerIndex = (cast - 1 downTo 0).firstOrNull {
+            code[it].opcode == Opcode.IGET_OBJECT && (code[it] as TwoRegisterInstruction).registerA == register
+        } ?: missing("onCreate gets the controller in an unexpected way")
+        val provider = (code[providerIndex] as ReferenceInstruction).reference as FieldReference
+        val get = Bytecode.method(code[providerIndex + 1])
+        if (code[providerIndex + 1].opcode != Opcode.INVOKE_INTERFACE || get == null) {
+            missing("onCreate gets the controller in an unexpected way")
+        }
+        return mapOf(
+            "darkUpdate" to update.descriptor,
+            "darkInject" to Bytecode.descriptor(injection),
+            "darkProvider" to "${provider.definingClass}->${provider.name}:${provider.type}",
+            "darkGet" to Bytecode.descriptor(get),
+        )
+    }
+
+    private fun searchBoxStyle(r: R): T {
+        val fill = r.id("color", "mod_grey900_with_elevation_3")
+        val outline = r.id("color", "mod_grey950")
+        val picker = r.bridge.findMethod { matcher { usingNumbers(fill, outline) } }.singleOrNull()
+            ?: missing("expected one method that picks the box's background")
+        val code = r.code.instructions(picker.descriptor) ?: missing("the picker's code not found")
+        // invoke-static { fill, outline color, outline width, radius }, factory(A, A, B, B)R; move-result-object
+        val calls = code.indices.filter { i ->
+            val types = Bytecode.method(code[i])?.parameterTypes?.map(CharSequence::toString)
+            code[i].opcode == Opcode.INVOKE_STATIC && types?.size == 4 &&
+                types[0] == types[1] && types[2] == types[3] && types[0] != types[2] &&
+                code.getOrNull(i + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT
+        }
+        val factory = calls.map { Bytecode.method(code[it])!! }.distinctBy(Bytecode::descriptor).singleOrNull()
+            ?: missing("the box's outlined shape is made in an unexpected way")
+        if (calls.size != 2) missing("expected the outlined shape twice, found ${calls.size}")
+        val dimension = factory.parameterTypes[2].toString()
+        // The widths are dimensions made from a number: new-instance, invoke-direct <init>(I).
+        val width = code.mapNotNull { insn ->
+            val made = Bytecode.method(insn)
+            made?.definingClass?.takeIf { type ->
+                insn.opcode == Opcode.INVOKE_DIRECT && made.name == "<init>" &&
+                    made.parameterTypes.map(CharSequence::toString) == listOf("I") &&
+                    r.code.classDef(type)?.interfaces?.contains(dimension) == true
+            }
+        }.distinct().singleOrNull() ?: missing("the outline's width is made in an unexpected way")
+        return mapOf("picker" to picker.descriptor, "factory" to Bytecode.descriptor(factory), "width" to width)
+    }
+
+    override fun install(h: H, t: T) {
+        XStockBugFixes.registerViewFixes(h.app)
+        installSoundIcons(h)
+        t["picker"]?.let { installSearchBoxStyle(h, t) }
+        t["darkUpdate"]?.let { installDarkModeEarly(h, t) }
+    }
+
+    /** Resources.openRawResource(int) opens through this one, so it is the one hook. */
+    private fun installSoundIcons(h: H) {
+        val open = android.content.res.Resources::class.java.getMethod(
+            "openRawResource", Integer.TYPE, android.util.TypedValue::class.java,
+        )
+        h.after(open) { p ->
+            val stream = p.result as? java.io.InputStream ?: return@after
+            p.result = XStockBugFixes.soundIconSvg(p.args[0] as Int, stream)
+        }
+    }
+
+    private fun installSearchBoxStyle(h: H, t: T) {
+        val factory = h.method(t.getValue("factory"))
+        val zeroWidth = h.cls(jD(t.getValue("width"))).getDeclaredConstructor(Integer.TYPE).apply { isAccessible = true }
+        val inside = ThreadLocal<IntArray>()
+        fun depth() = inside.get() ?: IntArray(1).also(inside::set)
+        val pick = h.method(t.getValue("picker"))
+        h.before(pick) { depth()[0]++ }
+        h.after(pick) { depth()[0]-- }
+        h.before(factory) { p ->
+            if (depth()[0] > 0 && XStockBugFixes.fixesOn()) p.args[2] = zeroWidth.newInstance(0)
+        }
+    }
+
+    private fun installDarkModeEarly(h: H, t: T) {
+        val update = h.method(t.getValue("darkUpdate"))
+        val provider = h.field(t.getValue("darkProvider"))
+        val get = h.method(t.getValue("darkGet"))
+        var done: java.lang.ref.WeakReference<Activity>? = null
+        // Right after the activity's fields are injected, which comes before the layout: the map's container is not
+        // yet colored.
+        fun early(activity: Activity) {
+            if (activity.javaClass.name != "com.google.android.maps.MapsActivity" || done?.get() === activity) return
+            done = java.lang.ref.WeakReference(activity)
+            if (!XStockBugFixes.fixesOn()) return
+            val controller = provider.get(activity)?.let { get.invoke(it) } ?: return
+            update.invoke(controller, activity)
+        }
+        h.after(h.method(t.getValue("darkInject"))) { p -> (p.thisObject as? Activity)?.let(::early) }
     }
 }
 
