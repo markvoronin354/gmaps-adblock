@@ -1,12 +1,13 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 android {
     namespace 'dev.stormovar.gmapsadblock'
-    compileSdk 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId 'dev.stormovar.gmapsadblock'
         minSdk 33
@@ -35,7 +36,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = '17' }
     buildFeatures {
         buildConfig true
         compose true
@@ -50,10 +50,10 @@ dependencies {
     compileOnly 'de.robv.android.xposed:api:82'
     compileOnly project(':stub')
     implementation 'org.luckypray:dexkit:2.3.1'
-    implementation 'com.android.tools.smali:smali-dexlib2:3.0.9'
+    implementation 'com.android.tools.smali:smali-dexlib2:3.0.10'
 
-    implementation platform('androidx.compose:compose-bom:2024.12.01')
-    implementation 'androidx.activity:activity-compose:1.9.3'
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
+    implementation 'androidx.activity:activity-compose:1.13.1'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.compose.ui:ui'
 }
