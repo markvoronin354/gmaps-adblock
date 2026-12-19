@@ -61,6 +61,7 @@ public final class NavigationButtons {
     private static int lastSize;
     /** Where the column's rows ended, in its parent, the last time its layout was right. */
     private static int healthyEnd, healthyKey;
+    private static boolean loggedFallback;
     private static long settleUntil;
     /** The last look taken from Maps' search button, for a moon made after the phone turned. */
     private static Bitmap lastCircle;
@@ -674,6 +675,15 @@ public final class NavigationButtons {
                 // The layout is wrong, and Maps may lay it out one wrong way and another with every frame: the
                 // buttons go where they last were right, whichever it is.
                 shift = healthyEnd - end;
+            } else if (rows > 0 && empty > dp(activity, 20)) {
+                // The layout has been wrong since navigation began (Maps shows every row again before each frame, so
+                // it was never seen right): the column's bottom is where its last button belongs, so the rows are
+                // moved down by the room left empty under them.
+                shift = empty;
+                if (!loggedFallback) {
+                    loggedFallback = true;
+                    Log.d(TAG, "Navigation buttons: never laid out right, moved down by " + empty + " px");
+                }
             }
         }
         // The dock moved down: the buttons keep the same distance from it.
