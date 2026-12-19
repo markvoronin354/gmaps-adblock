@@ -19,7 +19,8 @@ import java.util.WeakHashMap;
  * <p>
  * While Maps is in front, every frame asks Android's window manager for its windows. A window that was not seen
  * before gets a layout listener, and is handed to {@link LayersMenu} once right away, before its first frame is drawn.
- * Only the Expressive theme's Layers menu, the Floating theme's Layers menu and the OLED map make this do anything.
+ * Only the Expressive theme's Layers menu, the Floating theme's Layers menu, the OLED map and the Flock and Labels
+ * tiles of Map details make this do anything.
  */
 public final class WindowWatcher {
     private static final String TAG = "MapsMorphe";
@@ -85,11 +86,11 @@ public final class WindowWatcher {
 
     private static void scan() {
         LayersMenu.updateNavStrip(current);
-        // Turned off: what was changed is given back. The windows are still watched for the OLED tile and for the
-        // Floating theme's Layers menu.
+        // Turned off: what was changed is given back. The windows are still watched for the OLED tile, the Flock and
+        // Labels tiles of Map details and for the Floating theme's Layers menu.
         if (!MorpheSettings.expressiveLayersMenu()) {
             if (LayersMenu.styled()) LayersMenu.restoreAll();
-            if (!OledMap.patched() && !MorpheSettings.floatingLayersMenu()) return;
+            if (!OledMap.patched() && MapPins.impl == null && !MorpheSettings.floatingLayersMenu()) return;
         }
         try {
             if (instance == null) {

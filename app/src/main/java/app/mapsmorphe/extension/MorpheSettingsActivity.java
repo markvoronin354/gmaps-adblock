@@ -614,6 +614,10 @@ public final class MorpheSettingsActivity extends Activity {
                             "Flock and other license plate readers, as DeFlock maps them. Downloads the ones near you "
                                     + "from OpenStreetMap"
                     ).unusable(MorpheSettingsActivity::needsExternalData),
+                    new Toggle(MorpheSettings.FLOCK_CAMERAS_ON_MAP, "Flock cameras on the map",
+                            "Also a tile in the Layers menu's Map details",
+                            "Also a tile in the Layers menu's Map details"
+                    ).dependsOn(MorpheSettings.FLOCK_CAMERAS).unusable(MorpheSettingsActivity::needsExternalData),
                     new Toggle(MorpheSettings.FLOCK_CAMERAS_CHIME, "Chime for a Flock camera ahead", null, null
                     ).dependsOn(MorpheSettings.FLOCK_CAMERAS).unusable(MorpheSettingsActivity::needsExternalData),
                     new Toggle(MorpheSettings.AVOID_FLOCK_CAMERAS,
@@ -633,6 +637,11 @@ public final class MorpheSettingsActivity extends Activity {
                                 activity.refreshMenu();
                             }
                     ).live(),
+                    new Toggle(MorpheSettings.LABELS_ON_MAP,
+                            "Custom labels on the map",
+                            "Maps' own labels, the blue flags. Also a tile in the Layers menu's Map details",
+                            "Maps' own labels, the blue flags. Also a tile in the Layers menu's Map details"
+                    ),
                     new Toggle(MorpheSettings.WAZE_ALERTS,
                             "Alerts from Waze",
                             "Police and other reports from Waze on this phone -- patched with Share alerts with Maps, "

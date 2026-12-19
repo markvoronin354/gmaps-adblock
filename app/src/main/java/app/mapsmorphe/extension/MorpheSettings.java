@@ -109,6 +109,8 @@ public final class MorpheSettings {
     static final String SPEED_CAMERAS_ON_MAP = "morphe_speed_cameras_on_map";
     static final String FLOCK_CAMERAS = "morphe_flock_cameras";
     static final String FLOCK_CAMERAS_ON_MAP = "morphe_flock_cameras_on_map";
+    /** The Labels tile in the Layers menu's Map details, which does not need Camera and Waze alerts. */
+    static final String MAP_LABELS_TILE = "map_labels_tile";
     /** Maps' own custom labels (the blue flags) on the map, a tile of the Layers menu. */
     static final String LABELS_ON_MAP = "morphe_labels_on_map";
     /** The black map, a tile of the Layers menu. */
@@ -229,9 +231,45 @@ public final class MorpheSettings {
             // For testing: every app gets a made-up location while it is on.
             LOCATION_SPOOF));
 
+    /**
+     * The switches a tile of the Layers menu turns on and off. The module's settings app sets them too, and its value
+     * wins over Maps' own copy, so a tap is kept next to the value it was made against (see {@link #setFromTile}).
+     */
+    private static final Set<String> TILE_KEYS = new HashSet<>(Arrays.asList(
+            OLED_MAP, FLOCK_CAMERAS_ON_MAP, LABELS_ON_MAP));
+    private static final String TILE_BASE_SUFFIX = ":base";
+
+    /**
+     * A tap on a tile of the Layers menu. It is kept in Maps' own settings with the settings app's value at that time,
+     * and holds until the app's value changes: then the app wins again, as it does for every other switch.
+     */
+    static void setFromTile(Context context, String key, boolean value) {
+        SharedPreferences preferences = preferences(context);
+        if (preferences == null) return;
+        Object fromModule = module.get(key);
+        boolean base = fromModule instanceof Boolean ? (Boolean) fromModule : defaultValue(key);
+        // The base goes first: the listeners that see the switch change read both.
+        preferences.edit().putBoolean(key + TILE_BASE_SUFFIX, base).putBoolean(key, value).apply();
+    }
+
+    /** What a tap on the tile of [key] chose, while the settings app's value [fromModule] is the one it was made against. */
+    private static Boolean tileChoice(String key, boolean fromModule) {
+        try {
+            SharedPreferences preferences = preferences(null);
+            if (preferences == null || !preferences.contains(key) || !preferences.contains(key + TILE_BASE_SUFFIX)) return null;
+            if (preferences.getBoolean(key + TILE_BASE_SUFFIX, fromModule) != fromModule) return null;
+            return preferences.getBoolean(key, fromModule);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     static boolean get(String key) {
         Object fromModule = module.get(key);
-        if (fromModule instanceof Boolean) return (Boolean) fromModule;
+        if (fromModule instanceof Boolean) {
+            Boolean tapped = TILE_KEYS.contains(key) ? tileChoice(key, (Boolean) fromModule) : null;
+            return tapped != null ? tapped : (Boolean) fromModule;
+        }
         try {
             SharedPreferences preferences = preferences(null);
             // The default also applies before the context is set.

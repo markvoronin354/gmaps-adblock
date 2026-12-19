@@ -15,6 +15,7 @@ import java.lang.reflect.Modifier
 import app.mapsmorphe.extension.ExternalData as XExternalData
 import app.mapsmorphe.extension.MapPins as XMapPins
 import app.mapsmorphe.extension.Steer as XSteer
+import app.mapsmorphe.extension.WindowWatcher as XWindowWatcher
 
 private fun d4(javaName: String) = "L" + javaName.replace('.', '/') + ";"
 private fun j4(descriptor: String) = descriptor.removePrefix("L").removeSuffix(";").replace('/', '.')
@@ -32,12 +33,28 @@ object ExternalDataFeature : HookFeature {
     override val key = "external_data"
 
     override fun resolve(r: R): T {
-        val t = mutableMapOf<String, String>()
-        runCatching { pins(r, t) }.onFailure { Log.i("external data: map pins not found: ${it.message}") }
-        runCatching { toggle(r, t) }.onFailure { Log.i("external data: pins along a route not found: ${it.message}") }
+        val t = resolvePins(r).toMutableMap()
         NavMuteHook.resolve(r)?.let { t["mute"] = it }
         if (t.isEmpty()) t["none"] = ""
         return t
+    }
+
+    /** Maps' label generator and the toggle that hides it along a route: for the pins here and for [MapLabels]. */
+    fun resolvePins(r: R): T {
+        val t = mutableMapOf<String, String>()
+        runCatching { pins(r, t) }.onFailure { Log.i("external data: map pins not found: ${it.message}") }
+        runCatching { toggle(r, t) }.onFailure { Log.i("external data: pins along a route not found: ${it.message}") }
+        return t
+    }
+
+    private var pinsInstalled = false
+
+    /** Hooks the label generator, once, for whichever of this and [MapLabels] is turned on. */
+    @Synchronized
+    fun installPinsOnce(h: H, t: T) {
+        if (pinsInstalled || t["generator"] == null) return
+        pinsInstalled = true
+        runCatching { installPins(h, t) }.onFailure { Log.e("external data: map pins failed", it) }
     }
 
     private fun pins(r: R, t: MutableMap<String, String>) {
@@ -176,9 +193,11 @@ object ExternalDataFeature : HookFeature {
 
     override fun install(h: H, t: T) {
         t["mute"]?.let { NavMuteHook.install(h, it) }
-        if (t["generator"] != null) runCatching { installPins(h, t) }.onFailure { Log.e("external data: map pins failed", it) }
+        installPinsOnce(h, t)
         MorpheSettings.markPatched("ExternalData")
         XExternalData.register(h.app)
+        // The Flock and Labels tiles of the Layers menu's Map details are added by the window watcher.
+        if (t["generator"] != null) XWindowWatcher.register(h.app)
     }
 
     private fun installPins(h: H, t: T) {
@@ -254,6 +273,27 @@ object ExternalDataFeature : HookFeature {
         }
     }
 
+}
+
+/**
+ * The Labels tile of the Layers menu's Map details, which shows and hides the account's custom labels (the blue flags)
+ * on the map. It needs the label generator hook the pins use, and installs it without Camera and Waze alerts: with
+ * that off, the hook only filters the labels, as no pins are drawn.
+ */
+object MapLabels : HookFeature {
+    override val key = "map_labels_tile"
+
+    override fun resolve(r: R): T {
+        val t = ExternalDataFeature.resolvePins(r)
+        if (t["generator"] == null) missing("label generator")
+        return t
+    }
+
+    override fun install(h: H, t: T) {
+        ExternalDataFeature.installPinsOnce(h, t)
+        // The tile is added by the window watcher.
+        XWindowWatcher.register(h.app)
+    }
 }
 
 /**

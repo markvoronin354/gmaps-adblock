@@ -165,6 +165,11 @@ object Catalog {
             "Maps' own settings pages in the Expressive style.", APPEARANCE, default = false),
         FeatureInfo("morphe_expressive_settings_pages", "Expressive settings pages", "", APPEARANCE),
         FeatureInfo("morphe_expressive_layers_menu", "Expressive Layers menu", "", APPEARANCE),
+        FeatureInfo("map_labels_tile", "Labels tile in Map details",
+            "Adds a Labels tile to the Layers menu's Map details, to show or hide your custom labels, the blue flags, " +
+                "on the map. Works without Camera and Waze alerts.", APPEARANCE),
+        FeatureInfo("morphe_labels_on_map", "Show custom labels on the map",
+            "What the Labels tile turns on and off.", APPEARANCE),
         FeatureInfo("search_suggestions", "Tidy search suggestions",
             "Applies the switches below to the suggestions page.", SEARCH, default = false),
         FeatureInfo("morphe_hide_search_shortcuts", "Hide search shortcuts", "", SEARCH),
@@ -192,7 +197,8 @@ object Catalog {
         FeatureInfo("morphe_flock_cameras", "Flock cameras",
             "Flock and other license plate readers, as DeFlock maps them. Downloads the ones near you from " +
                 "OpenStreetMap.", WAZE, default = false),
-        FeatureInfo("morphe_flock_cameras_on_map", "Flock cameras on the map", "", WAZE),
+        FeatureInfo("morphe_flock_cameras_on_map", "Flock cameras on the map",
+            "Also a tile in the Layers menu's Map details.", WAZE),
         FeatureInfo("morphe_flock_cameras_chime", "Chime for a Flock camera ahead", "", WAZE),
         FeatureInfo("morphe_avoid_flock_cameras", "Avoid Flock cameras",
             "Steers driving directions around them: a camera-free way is worked out with BRouter, an OpenStreetMap " +
@@ -308,6 +314,8 @@ object Catalog {
             k == "morphe_speed_cameras_on_map" -> f.copy(group = "Cameras", parent = "morphe_speed_cameras")
             k.startsWith("morphe_flock_cameras_") || k == "morphe_avoid_flock_cameras" -> f.copy(group = "Cameras", parent = "morphe_flock_cameras")
             k == "morphe_camera_download_area" -> f.copy(group = "Cameras", parent = "external_data")
+            k == "map_labels_tile" -> f.copy(group = "Map details")
+            k == "morphe_labels_on_map" -> f.copy(group = "Map details", parent = "map_labels_tile")
             k.startsWith("morphe_waze_") || k == "morphe_start_waze_with_maps" ->
                 f.copy(group = if (k.startsWith(WAZE_KIND)) "Waze alert types" else "Waze", parent = "morphe_waze_alerts")
             k == "hide_nav_gemini" -> f.copy(group = "Navigation footer")

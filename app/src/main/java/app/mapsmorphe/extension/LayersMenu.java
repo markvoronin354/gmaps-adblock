@@ -3,7 +3,6 @@ package app.mapsmorphe.extension;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -95,7 +94,7 @@ final class LayersMenu {
     /** The tiles added to Map details: a switch of the settings each, shown on the map. */
     private static final Extra[] EXTRAS = {
             new Extra("flock", "Flock", "Flock cameras", "photo_camera", MorpheSettings.FLOCK_CAMERAS),
-            new Extra("labels", "Labels", "Custom labels", "flag_fill1", null),
+            new Extra("labels", "Labels", "Custom labels", "flag_fill1", MorpheSettings.MAP_LABELS_TILE),
     };
     /** The OLED tile, which goes in Map type, beside Maps' own types. */
     private static final Extra OLED = new Extra("oled", "OLED", "OLED map", null, null);
@@ -184,6 +183,8 @@ final class LayersMenu {
         }
 
         boolean wanted() {
+            // Both tiles show or hide pins on Maps' map, which the module draws only where it found the label generator.
+            if (MapPins.impl == null) return false;
             return required == null || MorpheSettings.get(required);
         }
     }
@@ -312,8 +313,10 @@ final class LayersMenu {
         if (!MorpheSettings.expressiveLayersMenu()) {
             if (styled()) restoreAll();
             if (OledMap.patched()) updateOledTile(root);
+            updatePlainExtras(root);
             return;
         }
+        if (!plainRoom.isEmpty()) takeBackPlainRoom();
         View anchor = anchor(root);
         if (anchor == null) return;
         if (OledMap.patched()) updateOledTile(root);
@@ -338,6 +341,50 @@ final class LayersMenu {
                 if (child.getAlpha() != 0f) child.setAlpha(0f);
             }
         }
+    }
+
+    /**
+     * The Flock and Labels tiles of Map details with Maps' own look, while the Expressive Layers menu is off: the same
+     * tiles in the same places, drawn as Maps draws a tile (a rounded picture, a ring and a colored name when on).
+     * Map details is every list of tiles in the window except the one with Maps' map types, which is found by the
+     * Default tile's picture; the section is the list's parent, which holds its heading above it. The sheet is
+     * Maps' own and scrolls by itself, so a tile that needs a row of its own gets it as room under the list.
+     */
+    private static void updatePlainExtras(View root) {
+        int id = id(root, DEFAULT_TYPE);
+        View types = id == 0 ? null : root.findViewById(id);
+        while (types != null && !isList(types)) types = types.getParent() instanceof View ? (View) types.getParent() : null;
+        if (types == null) return;
+        List<ViewGroup> lists = new ArrayList<>();
+        collectLists(root, lists);
+        Context context = root.getContext();
+        for (ViewGroup grid : lists) {
+            if (grid == types || grid.getChildCount() == 0 || !grid.isShown()) continue;
+            if (grid.getParent() instanceof LinearLayout) styleExtraTiles((ViewGroup) grid.getParent(), grid, context);
+        }
+    }
+
+    /** Every list of tiles under [view]. */
+    private static void collectLists(View view, List<ViewGroup> out) {
+        if (isList(view)) {
+            out.add((ViewGroup) view);
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) collectLists(group.getChildAt(i), out);
+        }
+    }
+
+    /** The room made under a list for rows of added tiles, while the Expressive Layers menu is off: px, by list. */
+    private static final Map<View, Integer> plainRoom = new WeakHashMap<>();
+
+    /** Gives the room back: the Expressive menu pads the lists by itself and keeps what it finds as their own. */
+    private static void takeBackPlainRoom() {
+        for (Map.Entry<View, Integer> entry : new ArrayList<>(plainRoom.entrySet())) {
+            View grid = entry.getKey();
+            if (grid != null) grid.setPadding(grid.getPaddingLeft(), grid.getPaddingTop(), grid.getPaddingRight(),
+                    grid.getPaddingBottom() - entry.getValue());
+        }
+        plainRoom.clear();
     }
 
     /**
@@ -417,8 +464,7 @@ final class LayersMenu {
     }
 
     private static void setOled(Context context, boolean on) {
-        SharedPreferences preferences = MorpheSettings.preferences(context);
-        if (preferences != null) preferences.edit().putBoolean(MorpheSettings.OLED_MAP, on).apply();
+        MorpheSettings.setFromTile(context, MorpheSettings.OLED_MAP, on);
         OledMap.apply();
     }
 
@@ -1196,6 +1242,19 @@ final class LayersMenu {
         }
         // The rows that do not fit scroll inside the card, which keeps the height Maps gave it.
         int more = rows * height;
+        boolean plain = !MorpheSettings.expressiveLayersMenu();
+        if (plain) {
+            // Maps' own sheet scrolls by itself: the rows are made room for under the list instead.
+            Integer had = plainRoom.get(grid);
+            int room = more - (had == null ? 0 : had);
+            if (room != 0) {
+                grid.setPadding(grid.getPaddingLeft(), grid.getPaddingTop(), grid.getPaddingRight(),
+                        grid.getPaddingBottom() + room);
+                if (more > 0) plainRoom.put(grid, more);
+                else plainRoom.remove(grid);
+            }
+            more = 0;
+        }
         Scroller scroller = scrollers.get(grid);
         if (more > 0) {
             if (scroller == null) {
@@ -1210,7 +1269,7 @@ final class LayersMenu {
             scroller = null;
         }
         int scroll = scroller == null ? 0 : scroller.scroll;
-        if (grid.getClipToPadding() != (scroller != null)) grid.setClipToPadding(scroller != null);
+        if (!plain && grid.getClipToPadding() != (scroller != null)) grid.setClipToPadding(scroller != null);
         for (int i = 0; i < grid.getChildCount(); i++) {
             if (grid.getChildAt(i).getTranslationY() != -scroll) grid.getChildAt(i).setTranslationY(-scroll);
         }
@@ -1259,7 +1318,15 @@ final class LayersMenu {
                 if (cell.getVisibility() != View.VISIBLE) cell.setVisibility(View.VISIBLE);
             }
             View tile = cell.getChildAt(0);
-            if (tile instanceof ViewGroup) styleTile((ViewGroup) tile, context, true);
+            if (!(tile instanceof ExtraTile)) continue;
+            if (MorpheSettings.expressiveLayersMenu()) {
+                ((ExtraTile) tile).endPlain();
+                styleTile((ViewGroup) tile, context, true);
+            } else {
+                // Its names are colored like the names of Maps' own tiles, which follow Maps' day or night.
+                ((ExtraTile) tile).standard = template;
+                ((ExtraTile) tile).showPlain();
+            }
         }
     }
 
@@ -1318,8 +1385,10 @@ final class LayersMenu {
     /** The tile: on when what it shows is shown on the map. A tap turns that on or off. */
     private static final class ExtraTile extends FrameLayout implements Checkable {
         private final String key;
-        /** For the OLED tile, Maps' Default tile. */
+        /** For the OLED tile, Maps' Default tile; for the others, a tile of the list they are in. */
         ViewGroup standard;
+        /** The caption's typeface with Maps' own look, made once. */
+        private Typeface regular;
 
         ExtraTile(Context context, String key) {
             super(context);
@@ -1334,8 +1403,9 @@ final class LayersMenu {
                     }
                     setOled(getContext(), true);
                 } else {
-                    SharedPreferences preferences = MorpheSettings.preferences(getContext());
-                    if (preferences != null) preferences.edit().putBoolean(this.key, !isChecked()).apply();
+                    MorpheSettings.setFromTile(getContext(), this.key, !isChecked());
+                    // Without Camera and Waze alerts nothing else is watching these switches.
+                    MapPins.refresh();
                 }
                 if (MorpheSettings.expressiveLayersMenu()) styleTile(this, getContext(), true);
                 else showPlain();
@@ -1353,11 +1423,27 @@ final class LayersMenu {
             TextView label = find(this, TextView.class);
             if (image != null && image.getDrawable() instanceof OledIcon) {
                 ((OledIcon) image.getDrawable()).ring(checked ? accent : 0);
+            } else if (image != null && image.getDrawable() instanceof ExtraIcon) {
+                ((ExtraIcon) image.getDrawable()).plain(true, checked ? accent : 0);
             }
             if (label != null) {
                 int color = checked ? accent : plain;
                 if (label.getCurrentTextColor() != color) label.setTextColor(color);
+                // Maps' names are regular weight; the one copied when the tile was built can be the medium weight
+                // its first caption has while the sheet is still opening.
+                if (regular == null) {
+                    Typeface face = label.getTypeface();
+                    regular = Build.VERSION.SDK_INT >= 28 ? Typeface.create(face, 400, false)
+                            : Typeface.create(face, Typeface.NORMAL);
+                }
+                if (label.getTypeface() != regular) label.setTypeface(regular);
             }
+        }
+
+        /** Back to the picture the Expressive menu draws: a plain square, which its tile rounds. */
+        void endPlain() {
+            ImageView image = find(this, ImageView.class);
+            if (image != null && image.getDrawable() instanceof ExtraIcon) ((ExtraIcon) image.getDrawable()).plain(false, 0);
         }
 
         @Override
@@ -1424,22 +1510,53 @@ final class LayersMenu {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** The tile's picture: a tonal square with an icon on it. */
+    /**
+     * The tile's picture: a tonal square with an icon on it. In the Expressive menu the tile rounds it; with Maps' own
+     * look ([plain]) it draws its own rounded corners and the ring that shows the tile is on, as {@link OledIcon} does.
+     */
     private static final class ExtraIcon extends Drawable {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF square = new RectF();
         private final Drawable icon;
         private final int size;
+        private final float density;
+        private boolean plain;
+        private int ring;
 
         ExtraIcon(Context context, String name) {
             fill.setColor(SettingsStyle.colorSurfaceContainerHighest(context));
             icon = SettingsStyle.icon(context, name, SettingsStyle.colorOnSurface(context));
             size = Math.round(dp(context, 28));
+            density = context.getResources().getDisplayMetrics().density;
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeWidth(2 * density);
+        }
+
+        /** Whether to draw the rounded picture of Maps' own look, and the color of its ring (0 for none). */
+        void plain(boolean plain, int ring) {
+            if (this.plain == plain && this.ring == ring) return;
+            this.plain = plain;
+            this.ring = ring;
+            invalidateSelf();
         }
 
         @Override
         public void draw(Canvas canvas) {
             Rect b = getBounds();
-            canvas.drawRect(b, fill);
+            if (plain) {
+                float inset = ring == 0 ? 0 : 3 * density;
+                float radius = 8 * density;
+                square.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
+                canvas.drawRoundRect(square, radius, radius, fill);
+                if (ring != 0) {
+                    line.setColor(ring);
+                    square.set(b.left + density, b.top + density, b.right - density, b.bottom - density);
+                    canvas.drawRoundRect(square, radius + 2 * density, radius + 2 * density, line);
+                }
+            } else {
+                canvas.drawRect(b, fill);
+            }
             if (icon != null) {
                 int x = b.centerX() - size / 2;
                 int y = b.centerY() - size / 2;
@@ -1452,7 +1569,7 @@ final class LayersMenu {
 
         @Override public void setColorFilter(ColorFilter colorFilter) { fill.setColorFilter(colorFilter); }
 
-        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+        @Override public int getOpacity() { return plain ? PixelFormat.TRANSLUCENT : PixelFormat.OPAQUE; }
     }
 
     // endregion
