@@ -17,7 +17,7 @@ import java.lang.ref.WeakReference;
  * The refresh rate of the navigation screen. Maps' window asks for 60 Hz and the Highest refresh rate switch raises
  * that to the screen's fastest mode everywhere, navigation included, which is what drains the battery on a long drive.
  * While navigating this takes over: Highest refresh rate is left out, and the window asks for the rate chosen here
- * instead (60 Hz unless changed), which can be lower, down to 10 Hz.
+ * instead (60 Hz unless changed), which can be lower, down to 10 Hz, or higher.
  * <p>
  * The window only asks: Android picks the display mode nearest the request. A screen with no 30 Hz mode may still
  * run at 60, so the log says what the screen ended up with.
@@ -27,9 +27,12 @@ public final class NavRefreshRate {
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     private static final String CAP = "nav_refresh_cap";
     private static final String RATE = "morphe_nav_refresh_rate";
-    /** The choices of the settings app, by index: 0 follows the Highest refresh rate switch. */
     private static final float BLACK_SCREEN_HZ = 30f;
-    private static final int[] CHOICES_HZ = {0, 60, 30, 24, 15, 10};
+    /**
+     * The choices of the settings app, by index (the order of its list in Catalog): 0 follows the Highest refresh
+     * rate switch. New rates go at the end, so a saved index keeps its meaning.
+     */
+    private static final int[] CHOICES_HZ = {0, 60, 30, 24, 15, 10, 144, 120, 90, 80, 72, 48, 40, 20};
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean registered, ticking;

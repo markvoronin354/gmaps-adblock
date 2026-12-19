@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +22,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +38,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -341,14 +347,37 @@ private fun Section(
                     } else if (f.input.startsWith("choice:")) {
                         val options = f.input.removePrefix("choice:").split("|")
                         var index by remember(f.key) { mutableStateOf(prefs.all[f.key] as? Int ?: 1) }
-                        androidx.compose.material3.TextButton(
-                            enabled = enabled,
-                            modifier = Modifier.widthIn(max = 170.dp),
-                            onClick = {
-                                index = (index + 1) % options.size
-                                prefs.edit().putInt(f.key, index).apply()
-                            },
-                        ) { Text(options.getOrElse(index) { options[0] }) }
+                        var open by remember(f.key) { mutableStateOf(false) }
+                        val context = LocalContext.current
+                        val rates = remember { supportedRates(context) }
+                        Box {
+                            TextButton(
+                                enabled = enabled,
+                                modifier = Modifier.widthIn(max = 170.dp),
+                                onClick = { open = true },
+                            ) { Text(options.getOrElse(index) { options[0] } + " ▾") }
+                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                // Saved by position in the list, shown by rate: the non-rates first, then fastest to slowest.
+                                val shown = options.indices.sortedByDescending { i ->
+                                    RATE_LABEL.matchEntire(options[i])?.groupValues?.get(1)?.toInt() ?: Int.MAX_VALUE
+                                }
+                                shown.forEach { i ->
+                                    val label = options[i]
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(label, fontWeight = if (i == index) FontWeight.Bold else FontWeight.Normal)
+                                        },
+                                        // Only rates the screen has can be picked: the others are greyed out.
+                                        enabled = rateAvailable(label, rates),
+                                        onClick = {
+                                            index = i
+                                            prefs.edit().putInt(f.key, i).apply()
+                                            open = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         val number = f.input == "number"
                         var text by remember(f.key) {
@@ -377,6 +406,31 @@ private fun Section(
             }
         }
     }
+}
+
+/** The refresh rates, in Hz, the screen has at its current size: what Maps can be asked for. Empty if unknown. */
+private fun supportedRates(context: Context): Set<Int> {
+    val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        ?: return emptySet()
+    val now = display.mode
+    val rates = display.supportedModes
+        .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+        .map { Math.round(it.refreshRate) }
+        .toMutableSet()
+    // Adaptive refresh rate screens list only their top rates as modes (say 120 and 60) and can still render at
+    // the steps in between, 30 and 24 Hz for one. Those steps come from getSupportedRefreshRates().
+    if (Build.VERSION.SDK_INT >= 36 && display.hasArrSupport()) {
+        display.supportedRefreshRates.forEach { rates.add(Math.round(it)) }
+    }
+    return rates
+}
+
+private val RATE_LABEL = Regex("""(\d+) Hz""")
+
+/** Whether a choice such as "30 Hz" is a rate the screen has. Other choices, and an unknown screen, are always open. */
+private fun rateAvailable(label: String, rates: Set<Int>): Boolean {
+    val hz = RATE_LABEL.matchEntire(label)?.groupValues?.get(1)?.toInt() ?: return true
+    return rates.isEmpty() || rates.any { kotlin.math.abs(it - hz) <= 1 }
 }
 
 /**

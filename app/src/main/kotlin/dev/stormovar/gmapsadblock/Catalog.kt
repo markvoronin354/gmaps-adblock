@@ -84,10 +84,13 @@ object Catalog {
         FeatureInfo("nav_refresh_cap", "Own refresh rate in navigation",
             "Navigation ignores Highest refresh rate and runs at the rate below, to save battery on a long drive. " +
                 "The black screens (power saving screen, OLED map) run at 30 Hz at most. " +
-                "The screen picks the nearest rate it has: where it has no 30 Hz mode, asking for 30 may still give 60. " +
+                "Rates your screen does not have are greyed out in the list. " +
                 "The log (Share log) says what the screen ran at.", APPEARANCE),
         FeatureInfo("morphe_nav_refresh_rate", "Navigation refresh rate", "", APPEARANCE,
-            input = "choice:Same as everywhere|60 Hz|30 Hz|24 Hz|15 Hz|10 Hz"),
+            // Saved as an index into this list, and into NavRefreshRate.CHOICES_HZ: new rates only go at the end.
+            // The settings app shows them sorted, the ones the screen lacks greyed out.
+            input = "choice:Same as everywhere|60 Hz|30 Hz|24 Hz|15 Hz|10 Hz|" +
+                "144 Hz|120 Hz|90 Hz|80 Hz|72 Hz|48 Hz|40 Hz|20 Hz"),
         FeatureInfo("morphe_match_navigation_theme", "Match navigation to app theme",
             "Changing Maps' theme also sets navigation's day or night colors.", DISPLAY),
         FeatureInfo("search_box_clear", "Search box clear button only while typing",
