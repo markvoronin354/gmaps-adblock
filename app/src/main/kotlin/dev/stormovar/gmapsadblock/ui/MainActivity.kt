@@ -50,6 +50,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -191,7 +194,15 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
         }
     }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = page != null) { page = null }
+    // On the home screen, Back first clears the search, then leaves the app.
+    BackHandler(enabled = page == null && query.isNotEmpty()) { query = "" }
+    val onChange: (String, Boolean) -> Unit = { key, on ->
+        values[key] = on
+        prefs.edit().putBoolean(key, on).apply()
+        if (key == Catalog.APPLE_LINKS) appleLinks(context, on)
+    }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -230,19 +241,38 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
                 contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { StatusCard(mapsVersion(context), shared) }
-                items(Catalog.categories) { category ->
-                    val features = Catalog.features.filter { it.category == category }
-                    PageCard(category, features, values) { page = category }
-                }
-                item {
-                    Text(
-                        "Changes take effect after Maps restarts. Features that can't find their code in your Maps " +
-                            "version do nothing; Share log lists them.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
+                item { SearchField(query) { query = it } }
+                if (query.isBlank()) {
+                    item { StatusCard(mapsVersion(context), shared) }
+                    items(Catalog.categories) { category ->
+                        val features = Catalog.features.filter { it.category == category }
+                        PageCard(category, features, values) { page = category }
+                    }
+                    item {
+                        Text(
+                            "Changes take effect after Maps restarts. Features that can't find their code in your Maps " +
+                                "version do nothing; Share log lists them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                } else {
+                    val results = searchFeatures(query)
+                    if (results.isEmpty()) {
+                        item {
+                            Text(
+                                "No settings match \"${query.trim()}\".",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
+                    } else {
+                        items(results, key = { it.first }) { (heading, found) ->
+                            Section(heading, found, values, prefs, onChange)
+                        }
+                    }
                 }
             }
         } else {
@@ -253,16 +283,52 @@ private fun SettingsScreen(prefs: SharedPreferences, shared: Boolean, onApply: (
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(groups.keys.toList()) { group ->
-                    Section(group, groups.getValue(group), values, prefs) { key, on ->
-                        values[key] = on
-                        prefs.edit().putBoolean(key, on).apply()
-                        if (key == Catalog.APPLE_LINKS) appleLinks(context, on)
-                    }
+                    Section(group, groups.getValue(group), values, prefs, onChange)
                 }
             }
         }
         }
     }
+}
+
+/** The search box at the top of the home screen. */
+@Composable
+private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        placeholder = { Text("Search settings") },
+        trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { onQueryChange("") }) { Text("Clear") } },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+    )
+}
+
+/**
+ * The features whose title, summary, page or heading contain every word of [query], grouped by the page and heading
+ * they live under. Features with all the words in their title come first.
+ */
+private fun searchFeatures(query: String): List<Pair<String, List<FeatureInfo>>> {
+    val words = query.lowercase().split(' ').filter { it.isNotBlank() }
+    if (words.isEmpty()) return emptyList()
+    return Catalog.features
+        .mapNotNull { f ->
+            val title = f.title.lowercase()
+            val rest = "${f.summary} ${f.group} ${f.category}".lowercase()
+            when {
+                words.all { it in title } -> 0 to f
+                words.all { it in title || it in rest } -> 1 to f
+                else -> null
+            }
+        }
+        .sortedBy { it.first }
+        .map { it.second }
+        .groupBy { if (it.group.isEmpty()) it.category else "${it.category} · ${it.group}" }
+        .toList()
 }
 
 /** A page of the home screen: its name and how many of its main switches are on. */
