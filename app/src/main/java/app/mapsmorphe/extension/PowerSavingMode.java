@@ -14,6 +14,8 @@ import android.os.PowerManager;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.TextView;
 
 /**
@@ -111,12 +113,27 @@ public final class PowerSavingMode {
         decor.setTag(TAG_WATCHED, Boolean.TRUE);
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             try {
+                // Again before a frame, as Maps or a new window focus can bring the bars back.
+                hideBars(activity);
                 updatePanels(activity);
             } catch (Throwable t) {
                 Log.e(TAG, "Power saving mode: could not hide the empty panels", t);
             }
             return true;
         });
+    }
+
+    /** Immersive mode: no status or navigation bar. A swipe from an edge shows them for a moment. */
+    private static void hideBars(Activity activity) {
+        if (!MorpheSettings.powerSavingImmersive()) return;
+        View decor = activity.getWindow().getDecorView();
+        WindowInsets insets = decor.getRootWindowInsets();
+        WindowInsetsController controller = decor.getWindowInsetsController();
+        // Bars shown by a swipe don't count as visible here, so they are left to go away by themselves.
+        if (insets == null || controller == null || !(insets.isVisible(WindowInsets.Type.statusBars())
+                || insets.isVisible(WindowInsets.Type.navigationBars()))) return;
+        controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsets.Type.systemBars());
     }
 
     private static void updatePanels(Activity activity) {

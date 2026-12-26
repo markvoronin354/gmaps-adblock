@@ -37,6 +37,8 @@ public final class MorpheSettings {
     private static final String POWER_SAVING_SPEED_LIMIT = "morphe_power_saving_speed_limit";
     static final String POWER_SAVING_SHOW_SPEED = "morphe_power_saving_show_speed";
     static final String POWER_SAVING_SHOW_LIMIT = "morphe_power_saving_show_limit";
+    /** No status or navigation bar over the power saving screen. */
+    static final String POWER_SAVING_IMMERSIVE = "morphe_power_saving_immersive";
     /** Seconds without a touch before navigation switches to the power saving screen by itself; 0 is off. Not a switch. */
     static final String POWER_SAVING_IDLE_SECONDS = "morphe_power_saving_idle_seconds";
     /** Seconds the normal screen stays after coming back for a turn; 0 is off. Not a switch. */
@@ -193,6 +195,7 @@ public final class MorpheSettings {
     /** The switches that start off. */
     private static final Set<String> OFF_BY_DEFAULT = new HashSet<>(Arrays.asList(
             SHOW_ASK_MAPS_BADGE,
+            POWER_SAVING_IMMERSIVE,
             // Opt-in: it overrides the finer Ask Maps switches, which stay as the user left them.
             REMOVE_GEMINI,
             // The business row under an address is useful to many, so it shows until the switch is turned on.
@@ -553,6 +556,10 @@ public final class MorpheSettings {
 
     public static boolean powerSavingShowLimit() {
         return get(POWER_SAVING_SHOW_LIMIT);
+    }
+
+    static boolean powerSavingImmersive() {
+        return get(POWER_SAVING_IMMERSIVE);
     }
 
     /** Whoever turned the old single switch off wanted neither: keep it that way. */

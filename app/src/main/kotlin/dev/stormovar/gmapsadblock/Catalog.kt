@@ -124,6 +124,8 @@ object Catalog {
             NAVIGATION, default = false),
         FeatureInfo("morphe_power_saving_show_speed", "Show your speed on the power saving screen", "", NAVIGATION, default = false),
         FeatureInfo("morphe_power_saving_show_limit", "Show the speed limit on the power saving screen", "", NAVIGATION, default = false),
+        FeatureInfo("morphe_power_saving_immersive", "Immersive mode on the power saving screen",
+            "Hides the status and navigation bars. Swipe from an edge to see them.", NAVIGATION, default = false),
         FeatureInfo("morphe_oled_map", "OLED map",
             "The black map of the power saving screen on the normal map. Needs a Maps restart.", DISPLAY, default = false),
         FeatureInfo("morphe_driving_mode_button", "Driving mode button",
@@ -282,7 +284,7 @@ object Catalog {
             k.startsWith("morphe_show_profile:") -> f.copy(parent = "profile_popup")
             f.category == TABS && k != "navigation_bar" -> f.copy(parent = "navigation_bar")
             k == "morphe_power_saving_mode" -> f.copy(category = NAVIGATION, group = "Power saving screen")
-            k.startsWith("morphe_power_saving_show") ->
+            k.startsWith("morphe_power_saving_show") || k == "morphe_power_saving_immersive" ->
                 f.copy(category = NAVIGATION, group = "Power saving screen", parent = "morphe_power_saving_mode")
             k in setOf("morphe_driving_mode_button", "driving_screen") -> f.copy(category = NAVIGATION, group = "Driving mode")
             k == "navigation_buttons" -> f.copy(group = "Navigation buttons")
